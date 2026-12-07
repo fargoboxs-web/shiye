@@ -16,7 +16,7 @@
                         "ink": {"type": "string"}}}
       ]
     },
-    "motif": {"type": "string", "enum": ["fan", "stack", "scatter", "svg"], "default": "fan"},
+    "motif": {"type": "string", "enum": ["fan", "stack", "scatter", "branch", "flow", "gridgap", "compound", "svg"], "default": "fan"},
     "svg": {"type": "string", "description": "motif 为 svg 时的 SVG 片段，坐标系 148×210"},
     "seed": {"type": "integer"},
     "mast": {"type": "string", "enum": ["kai", "song", "hei"], "default": "kai"}
