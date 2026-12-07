@@ -10,7 +10,7 @@
 | 4 取书 | `../interfaces/book-source.md` |
 | 6 选篇与写作 | `editor/selection.md`、`editor/context.md`、`editor/summary.md`、`editor/footnotes.md`；写任何字之前先读 `editor/language.md` |
 | 7 翻译 | `editor/translation.md` |
-| 8 刊名与封面 | `editor/title.md`、`editor/cover.md` |
+| 8 刊名与封面 | `editor/title.md`、`editor/cover.md`（image 模式另读 `editor/cover-image.md`） |
 | 9 排版 | `typesetting/`（代码已实现，改版式时才读） |
 | 10 质检 | `quality/验收.md` |
 

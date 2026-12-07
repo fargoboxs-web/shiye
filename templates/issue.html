@@ -51,6 +51,7 @@ body { margin: 0; }
 /* ---------------- 封面：底色 + 图案 + 竖排刊名（cover.json，见 rules/editor/cover.md） ---------------- */
 .cover { page: cover; position: relative; width: 148mm; height: 210mm; overflow: hidden; color: {{ pal.ink }}; }
 .cover svg { position: absolute; left: 0; top: 0; }
+.cover img.art, .backcover img.art { position: absolute; left: 0; top: 0; width: 148mm; height: 210mm; }
 .cover .mast { position: absolute; right: 16mm; top: 17mm; font: 400 58pt/1.08 "{{ mast_font }}"; text-align: center; }
 .cover .series { position: absolute; right: 16mm; top: 66mm; width: 20mm; text-align: center; font: 500 7.5pt/1.6 "HeiTi"; letter-spacing: .25em; }
 .cover .date { position: absolute; right: 16mm; top: 78mm; width: 20mm; text-align: center; font: 8pt/1.9 "SongTi"; letter-spacing: .1em; }
@@ -128,7 +129,7 @@ body { margin: 0; }
 .notes { break-before: page; page: plain; }
 .notes .lines div { height: 8.4mm; border-bottom: .5pt solid var(--rule); }
 
-/* ---------------- 封底：封面图案的另一半（摊开来在书脊处拼成一整把扇子）---------------- */
+/* ---------------- 封底：跨页图的左半 ---------------- */
 .backcover { page: back; break-before: page; position: relative; width: 148mm; height: 210mm; overflow: hidden; color: {{ pal.ink }}; }
 .backcover svg { position: absolute; left: 0; top: 0; }
 .backcover .colophon { position: absolute; left: 16mm; top: 17mm; width: 20mm; text-align: center; font: 8pt/1.9 "SongTi"; letter-spacing: .1em; }

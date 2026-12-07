@@ -147,6 +147,23 @@ def rgb_close(c, target, tol=0.02) -> bool:
     return isinstance(c, (tuple, list)) and len(c) == 3 and all(abs(a - b) < tol for a, b in zip(c, target))
 
 
+def _rgb_to_L(r: int, g: int, b: int) -> float:
+    """sRGB (0–255) → CIE L*（D65）。"""
+    lin = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
+    y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    return 116 * (y ** (1 / 3) if y > 0.008856 else 7.787 * y + 16 / 116) - 16
+
+
+def _load_cover_cfg(iss: Issue) -> dict:
+    p = iss.dir / "cover.json"
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 # ---------------------------------------------------------------- 行模型
 
 class Line:
@@ -452,6 +469,8 @@ def check_images(iss: Issue, rep: Report):
     k = 0
     for p in range(1, iss.n + 1):
         role = iss.roles[p]
+        if role in ("cover", "back"):
+            continue
         for im in iss.pdf.pages[p - 1].images:
             w, h = im["x1"] - im["x0"], im["bottom"] - im["top"]
             sw, sh = im.get("srcsize") or (0, 0)
@@ -936,7 +955,9 @@ def check_punct(iss: Issue, rep: Report):
 
 
 def check_cover(iss: Issue, rep: Report):
-    """⑮ 封面底色亮度：L* ≥ 75（家用打印机大面积深色易发花）；封面封底同色"""
+    """⑮ 封面底色亮度：L* ≥ 75（家用打印机大面积深色易发花）；封面封底同色（image 模式单独检查有效 ppi，跳过 0 图与底色同色限制）"""
+    cover_cfg = _load_cover_cfg(iss)
+    mode = cover_cfg.get("mode") or "program"
     field = None
     m = re.search(r"@page cover\s*\{[^}]*background:\s*(#[0-9A-Fa-f]{6})", iss.html)
     if m: field = m.group(1).upper()
@@ -947,7 +968,7 @@ def check_cover(iss: Issue, rep: Report):
         if isinstance(c, (tuple, list)) and len(c) == 3:
             pdf_field = "#%02X%02X%02X" % tuple(round(v * 255) for v in c)
     field = field or pdf_field
-    ev = [f"HTML 底色 {m.group(1) if m else '—'}，PDF 第 1 页满版色块 {pdf_field}"]
+    ev = [f"封面模式：{mode}；HTML 底色 {m.group(1) if m else '—'}，PDF 第 1 页满版色块 {pdf_field}"]
     back = [r for r in iss.pdf.pages[-1].rects if r["width"] > 400 and r["height"] > 580]
     back_field = None
     if back and isinstance(back[0].get("non_stroking_color"), (tuple, list)):
@@ -958,7 +979,34 @@ def check_cover(iss: Issue, rep: Report):
     L, y, _ = hex_to_lab(field)
     ev.append(f"底色 {field}：L* = {L}，相对亮度 {y:.2f}")
     if L < 75: warn.append(f"底色 {field} L* = {L} < 75，家用打印机大面积深色易发花")
-    if back_field and back_field != field: fail.append(f"封底底色 {back_field} ≠ 封面 {field}")
+    if mode != "image" and back_field and back_field != field:
+        fail.append(f"封底底色 {back_field} ≠ 封面 {field}")
+
+    if mode == "image":
+        cover_imgs = list(iss.pdf.pages[0].images)
+        if not cover_imgs:
+            warn.append("image 模式下封面页未检测到嵌入位图")
+        else:
+            ppis = []
+            for label, imgs in (("封面", iss.pdf.pages[0].images), ("封底", iss.pdf.pages[-1].images)):
+                for im in imgs:
+                    w_pt, h_pt = im["x1"] - im["x0"], im["bottom"] - im["top"]
+                    sw, sh = im.get("srcsize") or (0, 0)
+                    ppi_x = sw / (w_pt / 72) if w_pt else 0.0
+                    ppi_y = sh / (h_pt / 72) if h_pt else 0.0
+                    eff_ppi = min(ppi_x, ppi_y)
+                    ppis.append(eff_ppi)
+                    ev.append(f"{label}底图 {sw}×{sh}px → {mm(w_pt):.1f}×{mm(h_pt):.1f}mm，有效 {eff_ppi:.0f} ppi")
+            min_ppi = min(ppis) if ppis else 0.0
+            if min_ppi < 150:
+                warn.append(f"封面/封底底图有效分辨率 {min_ppi:.0f} ppi < 150，打印会发虚")
+        cover_txt = "".join(l.text for l in iss.lines[1]).strip()
+        if len(cover_txt) > 10:
+            warn.append(f"封面字符 {len(cover_txt)} 个（应 ≤ 10 字）")
+        rep.add("⑮", "封面底色亮度与封面封底", "不通过" if fail else ("警告" if warn else "通过"),
+                "；".join(fail + warn) if fail or warn else f"image 模式；采样底色 {field} L* = {L} ≥ 75；封面只有 {len(cover_txt)} 个字", ev)
+        return
+
     # 三纸色对底色的对比：黑 ≥ 7:1、米白 ΔL* ≥ 18、第三色对比 ≥ 2.5:1；纸不该透明
     svg = re.search(r'<section class="cover">(.*?)</section>', iss.html, re.S)
     if svg:
@@ -989,16 +1037,13 @@ def check_cover(iss: Issue, rep: Report):
 
 
 def check_cover_bitmap(iss: Issue, rep: Report):
-    """⑮b 封面封底摊平成一把扇子：书脊两侧 2mm 像素列颜色序列一致率 ≥ 95%（只对 fan 图案；stack / scatter / svg 的封底是镜像，不要求接续）；封面墨量（家用打印）"""
+    """⑮b 封面封底摊平拼合与墨量：program 模式对 fan 查书脊两侧 2mm 一致率 ≥ 95%；image 模式增查封面右上安全区平均亮度 L* ≥ 70"""
     import tempfile
     from PIL import Image
     fail, warn, ev = [], [], []
-    motif = "fan"
-    if (iss.dir / "cover.json").exists():
-        try:
-            motif = json.loads((iss.dir / "cover.json").read_text(encoding="utf-8")).get("motif") or "fan"
-        except Exception:
-            pass
+    cover_cfg = _load_cover_cfg(iss)
+    mode = cover_cfg.get("mode") or "program"
+    motif = cover_cfg.get("motif") or "fan"
     with tempfile.TemporaryDirectory() as td:
         for tag, pg in (("c", 1), ("b", iss.n)):
             subprocess.run(["pdftoppm", "-r", "40", "-f", str(pg), "-l", str(pg), "-png", str(iss.pdf_path), f"{td}/{tag}"], capture_output=True)
@@ -1015,10 +1060,22 @@ def check_cover_bitmap(iss: Issue, rep: Report):
     pb = [b.getpixel((W - 1 - x, y)) for y in range(H) for x in range(n)]
     same = sum(1 for u, v in zip(pa, pb) if max(abs(i - j) for i, j in zip(u, v)) < 24) / len(pa)
     ev.append(f"书脊两侧各 2mm 的像素列：封面左缘与封底右缘颜色一致率 {same:.0%}（40dpi 渲染）")
-    if same < 0.95 and motif == "fan":
+    if mode == "image":
+        # 封面右上安全区：296 坐标系 x∈[252,288], y∈[10,100] → 单封面右半 x∈[104,140], y∈[10,100]
+        sx0 = max(0, int(round(104.0 / A5[0] * W)))
+        sx1 = min(W, int(round(140.0 / A5[0] * W)))
+        sy0 = max(0, int(round(10.0 / A5[1] * H)))
+        sy1 = min(H, int(round(100.0 / A5[1] * H)))
+        safe_crop = a.crop((sx0, sy0, sx1, sy1))
+        safe_px = list(safe_crop.get_flattened_data()) if hasattr(safe_crop, "get_flattened_data") else list(safe_crop.getdata())
+        safe_L = sum(_rgb_to_L(*q) for q in safe_px) / len(safe_px) if safe_px else 100.0
+        ev.append(f"image 模式封面右上安全区（x∈[104,140], y∈[10,100]mm）平均亮度 L* = {safe_L:.1f}")
+        if safe_L < 70.0:
+            warn.append(f"封面右上安全区平均亮度 L* = {safe_L:.1f} < 70，刊名可能看不清")
+    elif same < 0.95 and motif == "fan":
         fail.append(f"书脊两侧颜色序列一致率 {same:.0%} < 95%：摊平后前后封面在书脊处接不上，不是一整把扇子")
     elif motif != "fan":
-        ev.append(f"图案是 {motif}，封底是封面的镜像，不要求书脊处接续")
+        ev.append(f"图案是 {motif}，不按扇子镜像要求书脊像素逐点对称")
     # 墨量：简单 RGB→CMYK 取 (C+M+Y+K)/4 的均值；深色面积 = 亮度 < 25% 的像素占比
     def cmyk(r, g, b):
         k = 1 - max(r, g, b) / 255
@@ -1032,8 +1089,13 @@ def check_cover_bitmap(iss: Issue, rep: Report):
     ev.append(f"封面平均墨量约 {ink:.0%}（(C+M+Y+K)/4 均值），亮度 < 25% 的深色面积 {dark:.0%}")
     if ink > 0.30: warn.append(f"封面平均墨量 {ink:.0%} > 30%，80g 纸喷墨会卷、透到目录页；封面用 ≥ 120g 纸")
     if dark > 0.25: warn.append(f"封面深色面积 {dark:.0%} > 25%")
+    ok_summary = (
+        f"image 模式；安全区 L* = {safe_L:.1f}；墨量 {ink:.0%}"
+        if mode == "image"
+        else (f"书脊处颜色一致率 {same:.0%}，摊平是一把扇子；墨量 {ink:.0%}" if motif == "fan" else f"图案 {motif}；墨量 {ink:.0%}")
+    )
     rep.add("⑮b", "封面封底拼合与墨量", "不通过" if fail else ("警告" if warn else "通过"),
-            "；".join(fail + warn) if fail or warn else (f"书脊处颜色一致率 {same:.0%}，摊平是一把扇子；墨量 {ink:.0%}" if motif == "fan" else f"图案 {motif}；墨量 {ink:.0%}"), fail + warn + ev)
+            "；".join(fail + warn) if fail or warn else ok_summary, fail + warn + ev)
 
 
 # ---- 以下是硬指标里能顺手量的几条（审稿时发现的硬伤）

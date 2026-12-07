@@ -7,6 +7,35 @@
     "title": {"type": "string", "minLength": 2, "maxLength": 2, "description": "刊名，两个汉字"},
     "candidates": {"type": "array", "items": {"type": "string"}},
     "series": {"type": "string", "description": "封面小字，系列名；不填不印"},
+    "mode": {
+      "type": "string",
+      "enum": ["program", "image"],
+      "default": "program",
+      "description": "封面模式：program（程序生成 296×210 跨页 SVG）或 image（无字横幅跨页图）"
+    },
+    "image": {
+      "type": "string",
+      "description": "mode 为 image 时必填，路径相对期目录；无字横幅跨页图，左半为封底、右半为封面"
+    },
+    "focus": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.5,
+      "description": "image 模式图片比例与 296:210 不一致时的水平裁切焦点（0 左、0.5 居中、1 右）"
+    },
+    "focus_y": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.5,
+      "description": "image 模式图片比例与 296:210 不一致时的垂直裁切焦点（0 上、0.5 居中、1 下）"
+    },
+    "ink": {
+      "type": "string",
+      "default": "#1E1D1A",
+      "description": "刊名、日期与封底落款颜色，默认 #1E1D1A"
+    },
     "palette": {
       "oneOf": [
         {"type": "string", "enum": ["淡紫", "芥末黄", "灰绿", "淡粉"]},
@@ -16,9 +45,22 @@
                         "ink": {"type": "string"}}}
       ]
     },
-    "motif": {"type": "string", "enum": ["fan", "stack", "scatter", "branch", "flow", "gridgap", "compound", "svg"], "default": "fan"},
-    "svg": {"type": "string", "description": "motif 为 svg 时的 SVG 片段，坐标系 148×210"},
+    "motif": {
+      "type": "string",
+      "enum": ["fan", "stack", "scatter", "flow", "gridgap", "branch", "svg"],
+      "default": "fan",
+      "description": "仅 program 模式使用"
+    },
+    "svg": {"type": "string", "description": "motif 为 svg 时的单页封面 SVG 片段，坐标系 148×210，封底自动镜像"},
+    "spread_svg": {"type": "string", "description": "motif 为 svg 时的整幅跨页 SVG 片段，坐标系 296×210（左封底、右封面），不做镜像；提供时优先于 svg"},
     "seed": {"type": "integer"},
     "mast": {"type": "string", "enum": ["kai", "song", "hei"], "default": "kai"}
+  },
+  "if": {
+    "properties": {"mode": {"const": "image"}},
+    "required": ["mode"]
+  },
+  "then": {
+    "required": ["image"]
   }
 }

@@ -22,7 +22,7 @@ description: 拾页：把一个人的笔记和收藏做成一本可打印的 A5 
 5. **拆书**：`python3 run.py prepare books.yaml --issue issues/<日期>` → `candidates.md`（每章开头几百字、篇幅「约 N 字」）、`books/*.json`、插图、封面；缺书写进 `缺书.md`，其余照常。没写 `file:` 的书按书名在 `books/` 里找（繁简通用，中译本优先于原版），用了哪个文件会打印出来，看一眼对不对；电子书有中译本就用中译本，少翻一篇。书名、译者以 `books.yaml` 为准，电子书元数据里的长副题不上杂志。
 6. **选篇与写作**。先读 `rules/editor/language.md`，再按 `selection.md` 选、`context.md` 写引子、`summary.md` 写摘要、`footnotes.md` 写脚注。用 `python3 run.py show issues/<日期> <book> <章节号>` 读候选全文；篇幅看「约 N 字」，超过 12000 字的章要给 `excerpt`。脚注的 `term` 从 `show` 的输出里原样复制（prepare 已把引号、间隔号、破折号归一）。写 `issues/<日期>/selection.json`（格式 `interfaces/schemas/selection.schema.json`）。
 7. **翻译**（`rules/editor/translation.md`）：`python3 run.py translate issues/<日期>` 列出不是中文的篇；你在会话里翻，一段对一段写成它指定的 `.json`；再跑一次确认全是中文。
-8. **刊名与封面**（`rules/editor/title.md`、`cover.md`）→ `issues/<日期>/cover.json`。刊名两个字，从读到和选出的内容里定；配色、图案、种子自己选。
+8. **刊名与封面**（`rules/editor/title.md`、`cover.md`）→ `issues/<日期>/cover.json`。刊名两个字，从读到和选出的内容里定；配色、图案、种子自己选。可选 image 模式，见 `rules/editor/cover-image.md`。
 9. **排版**：`python3 run.py render issues/<日期>` → `<刊名>-<日期>.pdf` 和同名 `.html`。版式是固定的（`rules/typesetting/`），不在成品上改。
 10. **质检**（`rules/quality/验收.md`）。`python3 run.py check issues/<日期>` → `检查报告.md`；硬指标不过，改中间产物重排，不交付。再把 PDF 转成图翻一遍软指标（2.2 节）：版面挤不挤、引文条目方框有没有误判、封面好不好看、刊名贴不贴切、引子像不像人话。不过就回到第 6 或第 8 步。
 11. **交付**：PDF、`检查报告.md`、`缺书.md`（如有）。说清楚什么没做到、为什么。
