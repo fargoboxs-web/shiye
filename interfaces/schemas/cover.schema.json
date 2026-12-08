@@ -45,6 +45,37 @@
       ],
       "default": "straight",
       "description": "篇首页色块的边：straight 直边；wave 波浪边（地层那种封面才用）"
+    },
+    "art": {
+      "type": "object",
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "string",
+          "description": "无字 3:2 横幅跨页底图文件名（放在期目录下，如 cover-art.jpg）"
+        },
+        "focus": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5,
+          "description": "按 296:210 裁切时的水平重心（0 靠左，0.5 居中，1 靠右）"
+        },
+        "focus_y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5,
+          "description": "按 296:210 裁切时的垂直重心（0 靠上，0.5 居中，1 靠下）"
+        },
+        "ink": {
+          "type": "string",
+          "description": "封面/封底文字颜色（不填默认 #1E1D1A）"
+        }
+      },
+      "description": "图像线（可选）封面底图配置：按 296:210 裁切并平分为左封底、右封面，再由模板叠加刊名、日期与落款"
     }
   }
 }

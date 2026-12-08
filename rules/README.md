@@ -6,7 +6,7 @@
 |---|---|
 | 1 拿材料 | `editor/reader-profile.md`；笔记的格式见 `../interfaces/inbox.md` |
 | 2 出方案 | `editor/booklist.md`、`../interfaces/book-source.md`、`editor/selection.md`、`editor/language.md`、`editor/context.md` |
-| 3 做书 | `editor/summary.md`、`editor/footnotes.md`、`editor/translation.md`、`editor/title.md`、`editor/cover.md` |
+| 3 做书 | `editor/summary.md`、`editor/footnotes.md`、`editor/translation.md`、`editor/title.md`、`editor/cover.md`（图像线见 `editor/cover-image.md`） |
 | 4 质检和交付 | `quality/验收.md`、`typesetting/printing.md` |
 
 - `editor/` 是判断题，写的是风格和边界，不是模板。

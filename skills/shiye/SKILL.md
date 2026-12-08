@@ -32,7 +32,7 @@ description: 拾页：把一个人的笔记和收藏做成一本可打印的 A5 
 1. 翻译（`rules/editor/translation.md`）：`python3 <skill>/run.py translate` 列出不是中文的篇，你一段对一段译成它指定的 `.json`，再跑一次直到全是中文。你译的篇目，篇首页会署「AI 译」。
 2. 补全 `selection.json`：按 `rules/editor/summary.md` 写每篇的「本期选读」说明（`intro`），按 `footnotes.md` 写脚注（`notes`）。脚注的 `term` 要从印出来的文字里原样复制：中文书从 `show` 的输出里抄，你译的篇目从你的译文里抄。原书自己带脚注的篇目不再加你的脚注，两套编号会撞。
 3. 刊名（`rules/editor/title.md`）：两个字，从这一期的内容里来。
-4. 封面（`rules/editor/cover.md`）：读完全部选篇，找出它们共同在讲的一件事，取一个能画的意象，元素个数等于篇数、一篇一个颜色。在期目录里写 `cover.json`、`封面.html`、`封底.html`、`封面.css`。
+4. 封面（`rules/editor/cover.md`）：分两条线——默认走程序线（读完全部选篇，找共同意象画 `296×210` 跨页 SVG，元素个数等于篇数、一篇一个颜色，可用 `run.py cover-spread` 按 `--svg` 拆成两半或用 `--motif` 起稿）；可选走图像线（无字 3:2 横幅跨页图，见 `rules/editor/cover-image.md`，需用户点头，用 `run.py cover-spread --image` 写入）。最终在期目录写好 `cover.json`、`封面.html`、`封底.html`、`封面.css`。
 5. `python3 <skill>/run.py render`：排成 `<刊名>-<日期>.pdf`。第一次会自动微调版面，约两分钟。
 6. `python3 <skill>/run.py covers`：把封面封底存成图，自己看一眼。不满意就改封面文件重排，最多三轮。
 

@@ -139,6 +139,23 @@ def rgb_close(c, target, tol=0.02) -> bool:
     return isinstance(c, (tuple, list)) and len(c) == 3 and all(abs(a - b) < tol for a, b in zip(c, target))
 
 
+def _rgb_to_L(r: int, g: int, b: int) -> float:
+    """sRGB (0–255) → CIE L*（D65）。"""
+    lin = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
+    y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    return 116 * (y ** (1 / 3) if y > 0.008856 else 7.787 * y + 16 / 116) - 16
+
+
+def _load_cover_cfg(iss: Issue) -> dict:
+    p = iss.dir / "cover.json"
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 # ---------------------------------------------------------------- 行模型
 
 class Line:
@@ -469,9 +486,12 @@ def check_images(iss: Issue, rep: Report):
         srcs = [img.get("src", "") for img in iss.soup.select("section.divider img, section.article img")]
     else:
         srcs = []
+    has_art = bool(_load_cover_cfg(iss).get("art"))
     k = 0
     for p in range(1, iss.n + 1):
         role = iss.roles[p]
+        if has_art and role in ("cover", "back"):
+            continue
         for im in iss.pdf.pages[p - 1].images:
             w, h = im["x1"] - im["x0"], im["bottom"] - im["top"]
             sw, sh = im.get("srcsize") or (0, 0)
@@ -979,6 +999,9 @@ def check_punct(iss: Issue, rep: Report):
 
 def check_cover(iss: Issue, rep: Report):
     """⑮ 封面底色亮度：L* ≥ 75（家用打印机大面积深色易发花）；封面封底同色"""
+    cover_cfg = _load_cover_cfg(iss)
+    art = cover_cfg.get("art")
+    has_art = bool(art)
     field = None
     ms = list(re.finditer(r"@page cover\s*\{[^}]*background:\s*(#[0-9A-Fa-f]{6})", iss.html))
     m = ms[-1] if ms else None           # 每期的 封面.css 接在样式表最后，后写的那条才是生效的底色
@@ -1016,24 +1039,71 @@ def check_cover(iss: Issue, rep: Report):
         ev.append(f"本期单独设计的封面，用色 {fills}")
         layers = [str(c).upper() for c in (iss.sel.get("issue", {}).get("layers") or [])]
         if layers:
-            lost = [c for c in layers if c not in fills]
             ev.append(f"cover.json 的 layers {layers}")
-            if lost: warn.append(f"扉页和目录用的颜色 {lost} 不在封面上：内页的颜色应取自封面")
+            if not has_art:
+                lost = [c for c in layers if c not in fills]
+                if lost: warn.append(f"扉页和目录用的颜色 {lost} 不在封面上：内页的颜色应取自封面")
     else:
         fail.append("封面还没设计：期目录里没有 封面.html、封底.html（做法见 rules/editor/cover.md）")
+    # 图像线封面底图有效分辨率检查
+    ppi = None
+    if has_art:
+        img_rel = art.get("image") if isinstance(art, dict) else None
+        if img_rel:
+            img_src = Path(img_rel)
+            if not img_src.is_absolute():
+                img_src = iss.dir / img_src
+            if img_src.exists():
+                try:
+                    from . import cover_spread
+                except ImportError:
+                    import cover_spread
+                info = cover_spread.image_pages(
+                    img_src,
+                    iss.dir / ".cover-cache",
+                    focus=float(art.get("focus", 0.5)),
+                    focus_y=float(art.get("focus_y", 0.5)),
+                )
+                ppi = info["ppi"]
+                ev.append(f"图像线封面底图 {img_src.name}：有效分辨率 {ppi:.1f} ppi，边带底色 {info['field']}")
+        if ppi is None:
+            ppis = []
+            for imgs in (iss.pdf.pages[0].images, iss.pdf.pages[-1].images):
+                for im in imgs:
+                    w_pt, h_pt = im["x1"] - im["x0"], im["bottom"] - im["top"]
+                    sw, sh = im.get("srcsize") or (0, 0)
+                    if w_pt and h_pt and sw and sh:
+                        ppis.append(min(sw / (w_pt / 72), sh / (h_pt / 72)))
+            if ppis:
+                ppi = min(ppis)
+                ev.append(f"图像线封面底图（PDF 测量）：有效分辨率 {ppi:.1f} ppi")
+        if ppi is not None and ppi < 150:
+            warn.append(f"封面底图有效分辨率 {ppi:.1f} ppi < 150，正式印刷建议提供更高分辨率源图")
+        elif ppi is None:
+            warn.append("cover.json 配置了 art，但找不到底图且 PDF 封面未检测到嵌入位图")
     # 封面上只许有刊名和日期
     cover_txt = "".join(l.text for l in iss.lines[1]).strip()
-    if len(cover_txt) > 10 or iss.pdf.pages[0].images:
-        warn.append(f"封面字符 {len(cover_txt)} 个、图 {len(iss.pdf.pages[0].images)} 张（应 ≤ 10 字、0 图）")
+    if has_art:
+        if len(cover_txt) > 10:
+            warn.append(f"封面字符 {len(cover_txt)} 个（应 ≤ 10 字）")
+    else:
+        if len(cover_txt) > 10 or iss.pdf.pages[0].images:
+            warn.append(f"封面字符 {len(cover_txt)} 个、图 {len(iss.pdf.pages[0].images)} 张（应 ≤ 10 字、0 图）")
+    ok_summary = (
+        f"图像线封面：底色 {field} L* = {L} ≥ 75；有效分辨率 {ppi:.1f} ppi；封面只有 {len(cover_txt)} 个字"
+        if has_art and ppi is not None
+        else f"底色 {field} L* = {L} ≥ 75；封底同色；封面只有 {len(cover_txt)} 个字、0 张图"
+    )
     rep.add("⑮", "封面底色亮度与封面封底", "不通过" if fail else ("警告" if warn else "通过"),
-            "；".join(fail + warn) if fail or warn else f"底色 {field} L* = {L} ≥ 75；封底同色；封面只有 {len(cover_txt)} 个字、0 张图", ev)
+            "；".join(fail + warn) if fail or warn else ok_summary, ev)
 
 
 def check_cover_bitmap(iss: Issue, rep: Report):
-    """⑮b 封面墨量（家用打印）；顺带记下书脊两侧 2mm 的颜色是否接得上"""
+    """⑮b 封面墨量（家用打印）；顺带记下书脊两侧 2mm 的颜色是否接得上；图像线增查封面右上安全区亮度"""
     import tempfile
     from PIL import Image
     fail, warn, ev = [], [], []
+    has_art = bool(_load_cover_cfg(iss).get("art"))
     with tempfile.TemporaryDirectory() as td:
         for tag, pg in (("c", 1), ("b", iss.n)):
             subprocess.run(["pdftoppm", "-r", "40", "-f", str(pg), "-l", str(pg), "-png", str(iss.pdf_path), f"{td}/{tag}"], capture_output=True)
@@ -1053,6 +1123,18 @@ def check_cover_bitmap(iss: Issue, rep: Report):
     ev.append(f"书脊两侧各 2mm 的像素列：封面左缘与封底右缘颜色一致率 {same:.0%}（40dpi 渲染）")
     if same < 0.95:
         ev.append("封面封底不要求在书脊处接上，这一条只记不判")
+    if has_art:
+        # 封面右上安全区：单页 x∈[104,140]mm, y∈[10,100]mm（296 坐标系 x∈[252,288], y∈[10,100]）
+        sx0 = max(0, int(round(104.0 / A5[0] * W)))
+        sx1 = min(W, int(round(140.0 / A5[0] * W)))
+        sy0 = max(0, int(round(10.0 / A5[1] * H)))
+        sy1 = min(H, int(round(100.0 / A5[1] * H)))
+        safe_crop = a.crop((sx0, sy0, sx1, sy1))
+        safe_px = list(safe_crop.get_flattened_data()) if hasattr(safe_crop, "get_flattened_data") else list(safe_crop.getdata())
+        safe_L = sum(_rgb_to_L(*q) for q in safe_px) / len(safe_px) if safe_px else 100.0
+        ev.append(f"封面右上刊名安全区（x∈[104,140], y∈[10,100]mm）平均亮度 L* = {safe_L:.1f}")
+        if safe_L < 70.0:
+            warn.append(f"封面右上刊名安全区平均亮度 L* = {safe_L:.1f} < 70，刊名可能看不清")
     # 墨量：简单 RGB→CMYK 取 (C+M+Y+K)/4 的均值；深色面积 = 亮度 < 25% 的像素占比
     def cmyk(r, g, b):
         k = 1 - max(r, g, b) / 255

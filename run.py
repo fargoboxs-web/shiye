@@ -11,6 +11,7 @@
   python3 <skill>/run.py show <期> <book> <章>    # 看一章全文（带段落编号）
   python3 <skill>/run.py plan <期>               # 按 selection.json 写 方案.md（选了什么、估多少页、缺什么书）
   python3 <skill>/run.py translate <期>          # 列出不是中文的选篇
+  python3 <skill>/run.py cover-spread <期>       # 生成 296×210 跨页封面/封底（--motif / --svg / --image）
   python3 <skill>/run.py render <期>             # 排成 PDF
   python3 <skill>/run.py covers <期>             # 把封面封底存成图
   python3 <skill>/run.py check <期>              # 质检 → 检查报告.md
@@ -34,7 +35,7 @@ ROOT = Path(__file__).resolve().parent                    # skill 目录：引�
 HOME = Path(os.environ.get("SHIYE_HOME") or Path.cwd())   # 读者的工作目录：inbox/ books/ issues/ work/ reader.md .env
 sys.path.insert(0, str(ROOT))
 
-from zine import inbox, parse, render, select, translate  # noqa: E402
+from zine import cover_spread, inbox, parse, render, select, translate  # noqa: E402
 
 CONFIG = {"name": "拾页", "pad_to_4": True}   # 总页数补成 4 的倍数（骑马钉；差的页补成空白笔记页，放在封底前）
 BOOK_EXT = (".epub", ".pdf", ".txt", ".md", ".json", ".html")
@@ -340,6 +341,87 @@ def load_cover(issue: Path) -> dict:
     return cover
 
 
+def cmd_cover_spread(args):
+    """按 296×210 跨页生成 封面.html / 封底.html（及初始 封面.css）；--image 时写入 cover.json 的 art 字段。"""
+    issue = issue_dir(args.issue)
+    if not issue.is_dir():
+        sys.exit(f"找不到期目录：{issue}")
+
+    front_path = issue / "封面.html"
+    back_path = issue / "封底.html"
+    if (front_path.exists() or back_path.exists()) and not args.force:
+        sys.exit(f"{issue} 里已有 封面.html 或 封底.html（加 --force 覆盖）")
+
+    cover_path = issue / "cover.json"
+    cover_data = None
+
+    if args.motif:
+        colors = None
+        if args.colors:
+            colors = [c.strip() for c in args.colors.split(",") if c.strip()]
+            if len(colors) != 3:
+                sys.exit(f"--colors 需要 3 个逗号分隔颜色（深色,浅色,强调色），收到：{args.colors!r}")
+        body = cover_spread.generate(args.motif, args.seed, colors=colors)
+        front_svg, back_svg = cover_spread.split_svg(body)
+        front_html = cover_spread.markup("program", "front", front_svg)
+        back_html = cover_spread.markup("program", "back", back_svg)
+        summary = f"motif={args.motif} seed={args.seed}"
+    elif args.svg:
+        svg_path = Path(args.svg)
+        if not svg_path.exists() and not svg_path.is_absolute() and (issue / svg_path).exists():
+            svg_path = issue / svg_path
+        if not svg_path.exists():
+            sys.exit(f"找不到 SVG 文件：{args.svg}")
+        body = svg_path.read_text(encoding="utf-8")
+        front_svg, back_svg = cover_spread.split_svg(body)
+        front_html = cover_spread.markup("program", "front", front_svg)
+        back_html = cover_spread.markup("program", "back", back_svg)
+        summary = f"svg={svg_path.name}"
+    else:
+        if not cover_path.exists():
+            sys.exit(f"找不到 {cover_path}：请先写 cover.json（至少含 title 和 layers），再跑 cover-spread --image")
+        cover_data = json.loads(cover_path.read_text(encoding="utf-8"))
+        cand = issue / args.image
+        if cand.exists():
+            img_ref = args.image
+        else:
+            alt = Path(args.image)
+            if not alt.exists():
+                sys.exit(f"找不到封面底图：{cand}（请把图片放到期目录 {issue} 下）")
+            try:
+                img_ref = str(alt.resolve().relative_to(issue.resolve()))
+            except ValueError:
+                img_ref = str(alt.resolve())
+                print(f"提示：建议把底图放到期目录 {issue} 下；当前写入路径 {img_ref}", file=sys.stderr)
+        art_obj: dict = {
+            "image": img_ref,
+            "focus": float(args.focus),
+            "focus_y": float(args.focus_y),
+        }
+        if args.ink:
+            art_obj["ink"] = args.ink
+        cover_data["art"] = art_obj
+        front_html = cover_spread.markup("image", "front")
+        back_html = cover_spread.markup("image", "back")
+        summary = f"image={img_ref} focus={args.focus}/{args.focus_y}"
+
+    front_path.write_text(front_html, encoding="utf-8")
+    back_path.write_text(back_html, encoding="utf-8")
+    if cover_data is not None:
+        cover_path.write_text(json.dumps(cover_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    css_path = issue / "封面.css"
+    css_parts = []
+    if args.paper:
+        css_parts.append(f"@page cover {{ background: {args.paper}; }}\n@page back {{ background: {args.paper}; }}\n")
+    if args.ink:
+        css_parts.append(f".cover, .backcover {{ color: {args.ink}; }}\n")
+    if not css_path.exists() or (args.force and css_parts):
+        css_path.write_text("".join(css_parts), encoding="utf-8")
+
+    print(f"✓ {issue}：{summary} → 封面.html、封底.html" + ("、cover.json" if cover_data is not None else ""))
+
+
 def cmd_render(args) -> Path:
     issue = issue_dir(args.issue)
     books = load_books(issue)
@@ -401,6 +483,19 @@ def main():
     p = sub.add_parser("show"); p.add_argument("issue"); p.add_argument("book"); p.add_argument("chapter")
     for name in ("plan", "translate"):
         p = sub.add_parser(name); p.add_argument("issue", nargs="?")
+    p = sub.add_parser("cover-spread")
+    p.add_argument("issue")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--motif", choices=("flow", "gridgap", "branch"))
+    g.add_argument("--svg", help="296×210 的 SVG 片段文件路径")
+    g.add_argument("--image", help="期目录下的无字 3:2 横幅图片文件名")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--colors", help="三个逗号分隔颜色：深色,浅色,强调色")
+    p.add_argument("--paper", help="封面/封底底色（写入 封面.css）")
+    p.add_argument("--focus", type=float, default=0.5)
+    p.add_argument("--focus-y", dest="focus_y", type=float, default=0.5)
+    p.add_argument("--ink", help="封面/封底文字颜色")
+    p.add_argument("--force", action="store_true", help="允许覆盖已有的 封面.html / 封底.html")
     p = sub.add_parser("render"); p.add_argument("issue", nargs="?"); p.add_argument("--out")
     p = sub.add_parser("covers"); p.add_argument("issue", nargs="?"); p.add_argument("--name", default="方向1", help="这个小样叫什么"); p.add_argument("--pdf")
     p = sub.add_parser("check"); p.add_argument("issue", nargs="?"); p.add_argument("--out"); p.add_argument("--pdf")
@@ -408,7 +503,7 @@ def main():
     if args.cmd == "check":
         sys.exit(0 if cmd_check(args) else 1)
     {"init": cmd_init, "doctor": cmd_doctor, "pull": cmd_pull, "covers": cmd_covers, "prepare": cmd_prepare, "show": cmd_show,
-     "plan": cmd_plan, "translate": cmd_translate, "render": cmd_render}[args.cmd](args)
+     "plan": cmd_plan, "translate": cmd_translate, "cover-spread": cmd_cover_spread, "render": cmd_render}[args.cmd](args)
 
 
 if __name__ == "__main__":

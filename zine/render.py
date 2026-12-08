@@ -11,7 +11,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import translate
+from . import cover_spread, translate
 from .parse import CJK, inline, normalize_zh
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -525,6 +525,25 @@ def render(selection: dict, books: dict[str, dict], out_pdf: Path, config: dict,
            "paper": paper, "cover": cover,
            "cn_date": cn_date(str(selection["issue"]["date"]))}
 
+    # 图像线封面：cover.json 有 art 字段时，按 296:210 裁切并平分左右两半，暴露 {{ art.front }} / {{ art.back }}
+    art = cover.get("art")
+    if art:
+        info = cover_spread.image_pages(
+            issue_dir / art["image"],
+            issue_dir / ".cover-cache",
+            focus=float(art.get("focus", 0.5)),
+            focus_y=float(art.get("focus_y", 0.5)),
+        )
+        ctx["art"] = {
+            "front": info["front"].resolve().as_uri(),
+            "back": info["back"].resolve().as_uri(),
+            "ppi": info["ppi"],
+            "field": info["field"],
+            "ink": art.get("ink") or "#1E1D1A",
+        }
+    else:
+        ctx["art"] = None
+
     # 每期的封面单独设计、和内容呼应：期目录里放 封面.html / 封底.html（<section> 里面的内容，可用模板变量）
     # 和 封面.css（接在样式表最后，可改 @page cover / back 的底色）。没有这些文件时才退回默认的扇形图案。
     for key, name in (("cover_html", "封面.html"), ("back_html", "封底.html"), ("cover_css", "封面.css")):
@@ -534,6 +553,14 @@ def render(selection: dict, books: dict[str, dict], out_pdf: Path, config: dict,
     # 单独设计的封面：cover.json 写了 paper 就先把封面、封底的底色设成它，封面.css 里再写 @page 可以盖掉
     if ctx["cover_html"] and selection["issue"].get("paper"):
         ctx["cover_css"] = "@page cover { background: %s; }\n@page back { background: %s; }\n" % ((selection["issue"]["paper"],) * 2) + ctx["cover_css"]
+
+    # 图像线封面：未显式指定 paper 时默认用底图四周中位色做 @page 底色；文字色取 art.ink，仍允许 封面.css 覆盖
+    if ctx["art"]:
+        art_css = ""
+        if not cover.get("paper") and not selection["issue"].get("paper"):
+            art_css += "@page cover { background: %s; }\n@page back { background: %s; }\n" % ((ctx["art"]["field"],) * 2)
+        art_css += ".cover, .backcover { color: %s; }\n" % ctx["art"]["ink"]
+        ctx["cover_css"] = art_css + ctx["cover_css"]
 
     # 扉页和目录的颜色：issue.layers（run.py 从 cover.json 抄进来）给每篇一个颜色（一般就是封面上那几层的颜色），没给就用封面底色
     layers = list(selection["issue"].get("layers") or [])
