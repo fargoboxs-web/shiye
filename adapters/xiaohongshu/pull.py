@@ -6,7 +6,6 @@
   python3 adapters/xiaohongshu/pull.py --ids ids.txt       # 只有笔记 ID 时
 
 1. TikHub 收藏列表（tikhub.py，一页约 6 条，每页约 $0.01，要充值余额）。
-   TikHub 坏了、又填了 APIFY_TOKEN，就自动改用 Apify（apify.py）。
    也可以 --favs favs.jsonl 复用上次拿到的列表，不再花钱。
 2. 每条 https://www.xiaohongshu.com/explore/<id> 交给 Get笔记 建链接笔记（不需要 xsec_token），
    轮询任务，取 note/detail 的 web_page.content：完整正文 + 视频逐字稿 + 全部配图。
@@ -34,7 +33,6 @@ try:
     import getnote  # noqa: E402
 except ImportError:
     sys.exit("这个连接器要用 adapters/getnote/ 做转写，那个目录不在。")
-import apify  # noqa: E402
 from tikhub import favorites  # noqa: E402
 
 TAG = "小红书收藏"
@@ -163,13 +161,7 @@ def main():
     elif args.favs:
         favs = [json.loads(line) for line in Path(args.favs).read_text().splitlines() if line.strip()]
     else:
-        try:
-            favs = favorites(args.profile, args.max, known=done | {f["id"] for f in failed} if mark.exists() else frozenset())
-        except SystemExit as e:
-            if not os.environ.get("APIFY_TOKEN"):
-                raise
-            print(f"{e}\n改用 Apify", file=sys.stderr)
-            favs = apify.favorites(args.profile, args.max or 50)
+        favs = favorites(args.profile, args.max, known=done | {f["id"] for f in failed} if mark.exists() else frozenset())
         if not favs:
             print("列表是空的：收藏可能没设成公开", file=sys.stderr)
             sys.exit(EMPTY)
