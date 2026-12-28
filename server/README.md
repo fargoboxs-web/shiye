@@ -27,7 +27,7 @@ python3 <skill>/run.py serve          # 只听 127.0.0.1:8787
 
 - 登录口令和各来源的 key 在 `~/.config/shiye/env`，不在工作目录里，agent 不许读。换口令就改 `SHIYE_APP_KEY` 再重启，所有设备要重新登录。
 - 已经在工作目录 `.env` 里填过 key 的，搬到这个文件，或者用 `SHIYE_ENV` 指过去。
-- agent 只能跑 `run.py` 的做书命令，只能写工作目录，不能上网：`fetch` 只认书库刚给过的链接，排版时也不取外面的图。笔记和书里就算夹着指令，也没有路把内容带出去。
+- agent 只能跑 `run.py` 的做书命令，只能写工作目录，不能上网：`fetch` 只认书库刚给过的链接，排版时也不取外面的图。它唯一能往外说话的地方是你接的书库（搜书名）和 Claude 本身。
 - 环境里有 `ANTHROPIC_API_KEY` 时 Claude Code 会按 API 计费。用订阅就不要设它。
 - 找不到 Claude Code 时用 `SHIYE_CLAUDE` 写明路径；默认会找 PATH 和 `~/.local/bin`。
 - `SHIYE_MODEL` 可以指定模型，不设就用 Claude Code 的默认。
