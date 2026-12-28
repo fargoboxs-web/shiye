@@ -129,10 +129,15 @@ def ingest(inbox: Path, work: Path) -> dict:
             seen.add(it["id"])
             items.append(it)
     items.sort(key=lambda i: (i.get("time") or ""), reverse=True)
+    return write(items, work, unknown)
+
+
+def write(items: list[dict], work: Path, unknown: list[str] = ()) -> dict:
+    """整理好的笔记 → work/ 里给 agent 看的两个文件。"""
     with (work / "notes.jsonl").open("w", encoding="utf-8") as f:
         for it in items:
             f.write(json.dumps(it, ensure_ascii=False) + "\n")
-    lines = [f"# 笔记摘要（{len(items)} 条，按时间倒序）", ""]
+    lines = [f"# 笔记摘要（{len(items)} 条，新的在前）", ""]
     for it in items:
         head = f"- **{it.get('title') or '（无题）'}** · {it['source']} · {it.get('time') or '时间不明'} · `{it['id']}`"
         body = re.sub(r"\s+", " ", it["text"])[:160]

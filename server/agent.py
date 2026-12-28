@@ -58,7 +58,7 @@ def doing(tool: str, inp: dict) -> str | None:
 def command(home: Path, session: str | None, mcp: Path | None, rules: str) -> list[str]:
     allow = [f"Bash({RUN} {c} *)" for c in COMMANDS] + [f"Bash({RUN} {c})" for c in COMMANDS]
     allow += [f"Read(/{ROOT}/**)", "Read(./**)", "Edit(./**)"]        # Grep、Glob 跟着 Read 的范围走，不单独放行
-    deny = ["Read(./.env*)", "Edit(./.env*)", f"Edit(/{ROOT}/**)", "Edit(./inbox/**)", "Edit(./work/app.json)", "Edit(./work/used.json)", "Edit(./.claude/**)", "Edit(./.mcp.json)", "Edit(./CLAUDE.md)", "Bash(*config/shiye*)", f"Read(/{SECRETS}/**)", "WebFetch", "WebSearch"]
+    deny = ["Read(./.env*)", "Edit(./.env*)", f"Edit(/{ROOT}/**)", "Edit(./inbox/**)", "Edit(./work/app.json)", "Edit(./.claude/**)", "Edit(./.mcp.json)", "Edit(./CLAUDE.md)", "Bash(*config/shiye*)", f"Read(/{SECRETS}/**)", "WebFetch", "WebSearch"]
     cmd = [claude(), "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--permission-prompts", "none",
            "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--setting-sources", "user", "--add-dir", str(ROOT), "--append-system-prompt", rules]
     if mcp:

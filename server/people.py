@@ -17,6 +17,7 @@ from pathlib import Path
 from adapters.xiaohongshu.link import who
 
 from .desk import Desk, Oops, read_json, write_json
+from .store import Store
 
 TOKEN = re.compile(r"([0-9a-f]{16})\.([\w-]{32})")
 
@@ -26,6 +27,7 @@ class People:
         self.base, self.limit, self.lock, self.desks = base, limit, threading.Lock(), {}
         for d in ("people", "who"):
             (base / d).mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.store = Store(base / "shiye.db")
 
     def begin(self, link: str) -> str:
         """开一个新的，返回钥匙。"""
@@ -46,7 +48,7 @@ class People:
             if not me or not hmac.compare_digest(me["key"], hashlib.sha256(m[2].encode()).hexdigest()):
                 return None
             if m[1] not in self.desks:
-                self.desks[m[1]] = Desk(self.base / "people" / m[1], me["profile"])
+                self.desks[m[1]] = Desk(self.base / "people" / m[1], me["profile"], self.store)
             return self.desks[m[1]]
 
     def forget(self, token: str) -> None:
@@ -59,6 +61,7 @@ class People:
             uid = desk.home.name
             (self.base / "who" / f"{uid}.json").unlink(missing_ok=True)
             self.desks.pop(uid, None)
+            self.store.forget(uid)
             shutil.rmtree(desk.home, ignore_errors=True)
             shutil.rmtree(desk.agent.transcripts, ignore_errors=True)
             desk.agent.links.unlink(missing_ok=True)

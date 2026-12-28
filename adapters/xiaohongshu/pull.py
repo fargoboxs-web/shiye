@@ -10,7 +10,7 @@
 2. 每条 https://www.xiaohongshu.com/explore/<id> 交给 Get笔记 建链接笔记（不需要 xsec_token），
    轮询任务，取 note/detail 的 web_page.content：完整正文 + 视频逐字稿 + 全部配图。
    这一步会在 Get笔记 账号里新建带「小红书收藏」标签的链接笔记，默认留着不动。
-   加 --delete-after 才会在抓完后把这次自己建的那几条移入回收站（只按这次的 note_id 删，不碰别的笔记）。
+   加 --delete-after：每条取完就把这次新建的那条移入回收站（按 note_id，而且只删这次提交之后才建的）；没删成的下次接着删。
 凭证只从环境变量读：TIKHUB_API_KEY、GETNOTE_API_KEY、GETNOTE_CLIENT_ID，不打印。
 输出：inbox/xiaohongshu-<日期>.jsonl（notes.jsonl 的格式），图片下载到 inbox/xiaohongshu/<id>/。
 """
@@ -80,6 +80,55 @@ def submit(nid: str) -> str | None:
         return None
 
 
+class Owed:
+    """这次在 Get笔记 里建了、还没删掉的，记在 inbox/.getnote-owed.json：断了、超时、没删成，下次开头接着删。"""
+
+    def __init__(self, inbox: Path, on: bool):
+        self.path, self.on, self.deleted = inbox / ".getnote-owed.json", on, 0
+        self.d = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+
+    def save(self):
+        if self.on:
+            self.path.write_text(json.dumps(self.d), encoding="utf-8")
+
+    def add(self, task: str):
+        self.d[task] = time.time()
+        self.save()
+
+    def drop(self, task: str):
+        self.d.pop(task, None)
+        self.save()
+
+    def delete(self, task: str, note_id: str) -> None:
+        if not self.on or task not in self.d:
+            return
+        try:
+            n = getnote._request("GET", "/resource/note/detail", params={"id": note_id})["note"]
+            born = getnote._parse_time(n.get("created_at"))
+            # 同一个链接以前存过时，拿到的可能是他原来那条：不是提交之后建的，不删
+            if not born or born.timestamp() < self.d[task] - 600:
+                print(f"  Get笔记 {note_id} 不是这次新建的，留着", file=sys.stderr)
+            else:
+                getnote._request("POST", "/resource/note/delete", body={"note_id": note_id})
+                self.deleted += 1
+        except (getnote.GetNoteError, OSError) as e:
+            print(f"  Get笔记 删除失败 {note_id}，下次再删：{e}", file=sys.stderr)
+            return
+        self.drop(task)
+
+    def settle(self) -> None:
+        for task in list(self.d) if self.on else []:
+            try:
+                r = getnote._request("POST", "/resource/note/task/progress", body={"task_id": task})
+            except getnote.GetNoteError as e:
+                print(f"  查不到上次的任务：{e}", file=sys.stderr)
+                continue
+            if r.get("status") == "success":
+                self.delete(task, r["note_id"])
+            elif r.get("status") == "failed":
+                self.drop(task)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("profile", nargs="?", help="小红书主页链接或用户 ID")
@@ -100,6 +149,8 @@ def main():
     t0 = time.time()
     inbox = Path(args.inbox); inbox.mkdir(parents=True, exist_ok=True)
     path = inbox / f"xiaohongshu-{dt.date.today().isoformat()}.jsonl"
+    owed = Owed(inbox, args.delete_after)
+    owed.settle()
     # 以前哪一天取过的都跳过：中途断了能接着来，下一期也只处理新收藏的
     done = {json.loads(l)["id"].removeprefix("xhs:") for p in inbox.glob("xiaohongshu-*.jsonl") for l in p.read_text(encoding="utf-8").splitlines() if l.strip()}
     # 上一次整个跑完才有这个文件，里面是没转成的那几条（最多再试两次）
@@ -124,7 +175,7 @@ def main():
 
     # 同时最多 batch 条在 Get笔记 里处理：做完一条就取内容，再补一条。
     # 中途断了，Get笔记 里最多留 batch 条；处理太久的不丢下不管，超过 timeout 才放弃并记下来
-    ok = deleted = 0
+    ok = 0
     lost = [f for f in failed if tries[f["id"]] >= 3]
     give_up = lambda f: lost.append({**f, "tries": tries.get(f["id"], 0) + 1})  # noqa: E731
     queue, flying = list(todo), {}          # nid -> (task_id, 提交时间, fav)
@@ -133,6 +184,7 @@ def main():
             fav = queue.pop(0)
             if (t := submit(fav["id"])):
                 flying[fav["id"]] = (t, time.time(), fav)
+                owed.add(t)
             else:
                 give_up(fav)
         time.sleep(15)
@@ -141,26 +193,25 @@ def main():
             if r.get("status") == "success":
                 flying.pop(nid)
                 row = fetch(fav, r["note_id"], inbox)
-                with path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
-                ok += 1
-                # 只删这次自己建的笔记（按 note_id），不碰账号里别的笔记；删除是移入回收站
-                if args.delete_after:
-                    try:
-                        getnote._request("POST", "/resource/note/delete", body={"note_id": r["note_id"]})
-                        deleted += 1
-                    except getnote.GetNoteError as e:
-                        print(f"  Get笔记 删除失败 {r['note_id']}：{e}", file=sys.stderr)
+                if row["text"].strip():
+                    with path.open("a", encoding="utf-8") as f:
+                        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    ok += 1
+                else:
+                    give_up(fav)
+                    print(f"  没转出文字 {nid}", file=sys.stderr)
+                owed.delete(task, r["note_id"])
             elif r.get("status") == "failed":
                 flying.pop(nid)
+                owed.drop(task)
                 give_up(fav)
                 print(f"  Get笔记 处理失败 {nid}：{r.get('error_msg')}", file=sys.stderr)
             elif time.time() - t1 > args.timeout:
                 flying.pop(nid)
                 give_up(fav)
-                print(f"  等了 {args.timeout} 秒还没好，放弃 {nid}（task {task}，之后在 Get笔记 里可能会冒出来，要手动删）",
+                print(f"  等了 {args.timeout} 秒还没好，放弃 {nid}（task {task}，之后可能会在 Get笔记 里冒出来，带 --delete-after 下次会删）",
                       file=sys.stderr)
-        print(f"② 已写入 {ok}，Get笔记 已删 {deleted}，处理中 {len(flying)}，排队 {len(queue)}", flush=True)
+        print(f"② 已写入 {ok}，Get笔记 已删 {owed.deleted}，处理中 {len(flying)}，排队 {len(queue)}", flush=True)
 
     if args.profile and not (args.ids or args.favs):
         mark.write_text(json.dumps(lost, ensure_ascii=False), encoding="utf-8")

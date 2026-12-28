@@ -17,10 +17,11 @@ from pathlib import Path
 import yaml
 
 import run as engine
-from zine import translate
+from zine import inbox, translate
 
 from . import env
 from .agent import Agent
+from .store import Store
 
 ROOT = engine.ROOT
 STAGES = ("material", "books", "plan", "making", "done")
@@ -79,7 +80,8 @@ LINE = Line(int(os.environ.get("SHIYE_PARALLEL") or 1))
 class Desk:
     """一个人的。home 是这个人自己的工作目录，profile 是他的小红书主页；key 都在后台的 SHIYE_ENV 里。"""
 
-    def __init__(self, home: Path, profile: str):
+    def __init__(self, home: Path, profile: str, store: Store):
+        self.store = store
         self.home, self.profile, self.agent, self.lock, self.rev = home, profile, Agent(home), threading.RLock(), 0
         for d in ("inbox", "books", "issues", "work"):
             (home / d).mkdir(parents=True, exist_ok=True)
@@ -118,13 +120,11 @@ class Desk:
         return read_json(self.issue / "selection.json", {"issue": {"date": self.s["date"]}, "pieces": []})
 
     def notes(self) -> list[dict]:
-        p = self.home / "work" / "notes.jsonl"
-        return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.exists() else []
+        return self.store.notes(self.home.name)
 
     def fresh(self) -> list[dict]:
         """这一期新存的：以前哪一期都没用过的。不看时间，小红书只给发布时间，不给收藏时间。"""
-        used = read_json(self.home / "work" / "used.json", {})
-        return [n for n in self.notes() if used.get(n["id"], self.s["date"]) == self.s["date"]]
+        return [n for n in self.notes() if n["issue"] in (None, self.s["date"])]
 
     def past(self) -> list[dict]:
         """以前做过的每一期：第几期、刊名、选过哪些章。"""
@@ -416,17 +416,23 @@ class Desk:
         if target == "done" and not any(d["date"] == self.s["date"] for d in self.finished()):
             raise Oops("书还没有排出来")
         if target == "done":                                # 这一期看过的笔记，下一期不再当新的
-            f = self.home / "work" / "used.json"
-            write_json(f, {n["id"]: self.s["date"] for n in self.notes()} | read_json(f, {}))
+            self.store.use(self.home.name, self.s["date"])
 
     def pull(self) -> None:
-        r = self.tool(str(ROOT / "adapters" / "xiaohongshu" / "pull.py"), "--max", "50", "--inbox", str(self.home / "inbox"))
+        r = self.tool(str(ROOT / "adapters" / "xiaohongshu" / "pull.py"), "--max", "50", "--inbox", str(self.home / "inbox"), "--delete-after")
+        self.keep()                                         # 半路断了，已经转好的也先收进来
         if r.returncode == 3:
             raise Oops(PRIVATE)
         if r.returncode:                                    # 欠费、限流、断网：用户管不了，细节只进后台日志
             print(f"取收藏 {self.home.name}：{(r.stderr or r.stdout).strip()[-400:]}", file=sys.stderr)
             raise Oops("收藏暂时没取下来，过一会儿再试。")
-        self.tool(str(ROOT / "run.py"), "pull", "--only", "-", timeout=120)
+
+    def keep(self) -> None:
+        """转好的文字收进数据库，再导出给 agent 看的 work/notes.jsonl 和摘要。inbox 里的 jsonl 留着，取收藏时靠它知道哪些取过。"""
+        rows = [json.loads(x) for p in sorted((self.home / "inbox").glob("xiaohongshu-*.jsonl")) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+        have = {n["id"] for n in self.notes()}
+        self.store.add(self.home.name, [r for r in rows if r["id"] not in have])
+        inbox.write(self.notes(), self.home / "work")
 
     def close(self) -> None:
         """这个人要删掉全部东西：停下手里的活，之后不再写盘。"""
