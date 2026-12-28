@@ -1,10 +1,6 @@
-"""把做好的每一期摆上网页版的书架：纸书的原页、适合手机读的正文、跨期的划线和想法（记忆库）。
-
-纸书是主角，网页是它的副本：先 render 出 PDF，这里再从同一份 selection.json、译文、封面和 PDF 生成
-  web/index.html                 书架、阅读、记忆库（templates/web.html）
-  web/issues/<日期>/issue.json    这一期的目录和正文
+"""把排好的一期存成手机上能翻的样子，给 app/ 用。从同一份 selection.json、译文、封面和 PDF 生成：
   web/issues/<日期>/p001.webp …   纸书的每一页
-正文的每一段都标了它在纸书的第几页，所以纸书和网页能互相跳。读者的划线不在这些文件里，见 rules/typesetting/web.md。
+  web/issues/<日期>/issue.json    目录和重排的正文；每一段都标了它在纸书的第几页
 """
 from __future__ import annotations
 
@@ -19,7 +15,7 @@ from urllib.parse import unquote, urlparse
 
 from . import translate
 from .parse import inline, normalize_zh
-from .render import PAPER, ROOT, _lum, _piece_view, _walk, cn_date
+from .render import PAPER, _lum, _piece_view, _walk, cn_date
 
 READ_SPEED = 400                 # 汉字 / 分钟，只用来估「约几分钟」
 PAGE_WIDTH = 1000                # 原页图的像素宽（A5 上约 170 ppi，手机放大一倍仍清楚）
@@ -128,7 +124,7 @@ def _anchors(pdf: Path) -> dict[int, int]:
 
 
 def build_issue(selection: dict, books: dict[str, dict], cover: dict, issue_dir: Path, pdf: Path, out: Path) -> dict:
-    """一期 → out/issues/<日期>/；返回书架要用的那一条。"""
+    """一期 → out/issues/<日期>/；返回这一期的摘要。"""
     date = str(selection["issue"]["date"])
     dest = out / "issues" / date
     dest.mkdir(parents=True, exist_ok=True)      # 只覆盖不清空；页数以 issue.json 为准，多出来的旧页图不会被用到
@@ -153,11 +149,3 @@ def build_issue(selection: dict, books: dict[str, dict], cover: dict, issue_dir:
             "paper": cover.get("paper") or PAPER, "pages": len(texts)}
     (dest / "issue.json").write_text(json.dumps({**head, "pieces": pieces}, ensure_ascii=False), encoding="utf-8")
     return {**head, "pieces": [{x: q[x] for x in ("id", "title", "book", "author", "color", "dark", "page", "chars", "minutes")} for q in pieces]}
-
-
-def write_shelf(shelf: list[dict], out: Path) -> Path:
-    """书架按日期倒序写进 index.html；JSON 里的 < 转义，免得提前结束 <script>。"""
-    data = json.dumps(sorted(shelf, key=lambda s: s["date"], reverse=True), ensure_ascii=False).replace("<", "\\u003c")
-    f = out / "index.html"
-    f.write_text((ROOT / "templates" / "web.html").read_text(encoding="utf-8").replace("/*SHELF*/[]", data), encoding="utf-8")
-    return f

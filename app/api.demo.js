@@ -2,7 +2,6 @@
    这个文件是示例数据，动作在浏览器里假装完成；接上后端时换成 api.http.js，页面代码不用动。 */
 {
 const S = {
-  demo: true,
   issue: {
     date: '2026-12-28', stage: 'material', busy: null,
     notes: [
@@ -22,7 +21,7 @@ const S = {
       {key: 'bl', title: '巴黎的鳞爪', author: '徐志摩', why: '一个人去小城住两天', src: '小红书　12 月 14 日', have: '书库里有'},
       {key: 'wd', title: '瓦尔登湖', author: '梭罗', why: '走到第二十分钟，脑子里的事才开始自己排队。', src: '小红书　12 月 21 日', have: ''},
     ],
-    pieces: [], steps: [], talk: [], name: '信步', names: ['信步', '夜行', '近游'], paper: '#F4C542',
+    pieces: [], steps: [], talk: [], name: '信步', names: ['信步', '夜行', '近游'], error: null, pages: null, report: ['页码、目录、脚注都对得上', '没有印不出来的字', '有 5 段最后一行只剩一个字，不影响读'], paper: '#F4C542',
   },
   sources: [
     {id: 'claude', name: 'Claude', does: '做书的人。它在你的服务器上照拾页的规矩读笔记、选书、写导语、画封面、排 PDF。', ok: true, ask: [], note: '在服务器上登录一次就行，这里不用填。'},
@@ -49,6 +48,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const I = () => S.issue;
 let run = 0;
 const busy = async (lines, then) => { const id = ++run; for (const l of lines) { I().busy = l; emit(); await wait(1100); if (id !== run) return; } I().busy = null; then(); emit(); };
+/* 真排过的只有五篇都在的《信步》，别的组合用画的封面 */
+const settle = () => { const real = I().name === '信步' && I().pieces.map(p => p.off || p.pick ? '' : p.key).join() === 'by,yc,zj,df,bl'; I().pages = real ? 40 : null; S.done = START.done.slice(); if (real) S.done.unshift({date: I().date, name: '信步', pages: 40, n: 5}); };
 const act = {
   want({text}) { I().wants.unshift({id: Date.now(), text}); },
   unwant({id}) { I().wants = I().wants.filter(w => w.id !== id); },
@@ -56,7 +57,6 @@ const act = {
   start() { return busy(['正在取这段时间的笔记', '正在读 43 条笔记', '正在找笔记里提到的书', '正在看哪些书拿得到'], () => { I().stage = 'books'; }); },
   book({key, off}) { I().books.find(b => b.key === key).off = off; },
   add({title}) { const [t, a = ''] = title.replace(/[《》]/g, ' ').trim().split(/\s+/); I().books.push({key: 'n' + Date.now(), title: t, author: a, why: '你点名要读的', src: '', have: ''}); },
-  upload({key, name}) { if (key) I().books.find(b => b.key === key).have = '你的电子书'; if (!S.files.includes(name)) S.files.push(name); },
   plan() { return busy(['正在拆书、看每一章的开头', '正在读候选的几章', '正在选篇、估页数', '正在写为什么选它'], () => {
     I().pieces = I().books.filter(b => !b.off && b.have && CH[b.key]).map(b => ({key: b.key, book: b.title, author: b.author, pick: 0, color: COLORS[b.key], options: CH[b.key].map(([title, pages, why]) => ({title, pages, why}))}));
     I().stage = 'plan'; }); },
@@ -67,13 +67,18 @@ const act = {
     const id = ++run; I().stage = 'making';
     I().steps = [['翻译', '这一期都是中文，不用译'], ['写导语和脚注', '每篇一段导语、三到五条脚注'], ['定刊名', '从这几篇里想出三个，先用第一个'], ['画封面', '一篇一块石头，一块一个颜色'], ['排版', '排成 A5，自动调版面，约两分钟'], ['质检', '逐页量字号、空白、页码']].map(([name, note]) => ({name, note, state: 'wait'}));
     for (const s of I().steps) { s.state = 'now'; emit(); await wait(1300); if (id !== run) return; s.state = 'ok'; }
-    I().stage = 'done'; emit(); },
+    I().stage = 'done'; settle(); emit(); },
   tell({text}) { I().talk.push({me: true, text}); emit(); setTimeout(() => { I().talk.push({text: '（样子里先到这一步。正式版里，拾页会照这句话改好，再把改过的书单、方案或封面放回这一页。）'}); emit(); }, 900); },
-  name({name}) { I().name = name; },
+  name({name}) { I().name = name; settle(); },
   back({stage}) { run++; I().busy = null; I().stage = stage; },
-  reset() { run++; Object.assign(S, structuredClone(START)); },
+  next() { run++; Object.assign(S, structuredClone(START)); },
+  after() {}, stop() { run++; I().busy = null; }, retry() {},
   save({id}) { S.sources.find(s => s.id === id).ok = true; },
   off({id}) { S.sources.find(s => s.id === id).ok = false; },
 };
-window.api = {state: S, on: f => subs.push(f), do: (a, x = {}) => { act[a](x); emit(); }, page: (date, n) => `pages/${date}/p${String(n).padStart(3, '0')}.webp`};
+window.api = {
+  demo: true, state: S, on: f => subs.push(f), do: async (a, x = {}) => { act[a](x); emit(); },
+  upload: async (kind, file, key) => { if (kind === 'books') { if (key) I().books.find(b => b.title === key).have = '你的电子书'; if (!S.files.includes(file.name)) S.files.push(file.name); } emit(); },
+  page: (date, n) => `pages/${date}/p${String(n).padStart(3, '0')}.webp`,
+};
 }

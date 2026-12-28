@@ -1,0 +1,90 @@
+"""启动 agent 做书：一期一个 Claude Code 会话（claude -p），后面的每句话都用 --resume 送回同一个会话。
+
+这里不做任何编辑判断，只管三件事：给它划好能动的范围，把它正在做什么翻成一句话，把它最后说的话交回来。
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+import subprocess
+from pathlib import Path
+from typing import Callable
+
+ROOT = Path(__file__).resolve().parents[1]
+RUN = f"python3 {ROOT / 'run.py'}"
+COMMANDS = ("prepare", "show", "plan", "translate", "cover-spread", "render", "covers", "check", "web", "fetch")
+DOING = {"prepare": "正在拆书，看每一章的开头", "show": "正在读候选的章节", "plan": "正在估页数", "translate": "正在翻译", "cover-spread": "正在画封面",
+         "render": "正在排版，要几分钟", "covers": "正在看封面", "check": "正在逐页检查", "web": "正在存每一页的图", "fetch": "正在从书库取书"}
+FILES = [("reader.md", "正在记下你最近在意什么"), ("notes", "正在读笔记"), ("themes.json", "正在理你最近在意什么"), ("books.yaml", "正在写书单"), ("candidates.md", "正在挑章节"),
+         ("selection.json", "正在写导语和脚注"), ("/zh/", "正在翻译"), ("cover.json", "正在定刊名"), ("封面", "正在画封面"), ("封底", "正在画封面"), ("检查报告", "正在看检查结果"), (".webp", "正在翻看排好的书页")]
+
+
+def doing(tool: str, inp: dict) -> str | None:
+    if tool == "Bash":
+        m = re.search(r"run\.py\s+([\w-]+)", inp.get("command", ""))
+        return DOING.get(m[1]) if m else None
+    if "search_books" in tool or "get_book" in tool:
+        return "正在书库里找书"
+    path = str(inp.get("file_path", ""))
+    return next((say for key, say in FILES if key in path), None)
+
+
+def command(home: Path, session: str | None, mcp: Path | None) -> list[str]:
+    allow = [f"Bash({RUN} {c} *)" for c in COMMANDS] + [f"Bash({RUN} {c})" for c in COMMANDS]
+    allow += [f"Read(/{ROOT}/**)", "Read(./**)", "Edit(./**)", "Glob", "Grep"]
+    deny = ["Read(./.env*)", "Edit(./.env*)", f"Edit(/{ROOT}/**)", "Edit(./inbox/**)", "Edit(./work/app.json)", "Edit(./.claude/**)", "Edit(./.mcp.json)", "Edit(./CLAUDE.md)", "Bash(*config/shiye*)", "WebFetch", "WebSearch"]
+    cmd = [os.environ.get("SHIYE_CLAUDE", "claude"), "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--permission-prompts", "none",
+           "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--setting-sources", "user", "--add-dir", str(ROOT), "--append-system-prompt",
+           (ROOT / "server" / "agent.md").read_text(encoding="utf-8").replace("<skill>", str(ROOT))]
+    if mcp:
+        cmd += ["--mcp-config", str(mcp)]
+        allow.append("mcp__books")
+    if os.environ.get("SHIYE_MODEL"):
+        cmd += ["--model", os.environ["SHIYE_MODEL"]]
+    if session:
+        cmd += ["--resume", session]
+    return cmd + ["--allowedTools", *allow, "--disallowedTools", *deny]
+
+
+class Agent:
+    """同时只跑一个。stop() 之后这一轮算没做完，下一句话还能接着同一个会话说。"""
+
+    def __init__(self, home: Path):
+        self.home, self.proc = home, None
+
+    def run(self, prompt: str, session: str | None, mcp: Path | None, on: Callable[[str, str], None]) -> dict:
+        """on(tool, 一句话) 随时报进度。返回 {ok, text, session, cost}。"""
+        env = {**{k: v for k, v in os.environ.items() if k != "SHIYE_ENV"}, "SHIYE_HOME": str(self.home), "BASH_DEFAULT_TIMEOUT_MS": "1200000", "BASH_MAX_TIMEOUT_MS": "1800000"}
+        out = {"ok": False, "text": "", "session": session, "cost": None}
+        try:
+            self.proc = subprocess.Popen(command(self.home, session, mcp), cwd=self.home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         text=True, encoding="utf-8", start_new_session=True)
+        except FileNotFoundError:
+            return {**out, "text": "这台服务器上还没有装 Claude Code。"}
+        try:
+            self.proc.stdin.write(prompt)
+            self.proc.stdin.close()
+            for line in self.proc.stdout:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                out["session"] = e.get("session_id") or out["session"]
+                if e.get("type") == "assistant":
+                    for b in e["message"].get("content", []):
+                        if b.get("type") == "tool_use" and (say := doing(b["name"], b.get("input") or {})):
+                            on(b["name"], say)
+                elif e.get("type") == "result":
+                    out.update(ok=not e.get("is_error") and e.get("subtype") == "success", text=(e.get("result") or "").strip(), cost=e.get("total_cost_usd"))
+            self.proc.wait()
+        except BrokenPipeError:
+            self.proc.wait()
+        finally:
+            self.proc = None
+        return out
+
+    def stop(self) -> None:
+        if self.proc:
+            os.killpg(self.proc.pid, signal.SIGINT)

@@ -22,7 +22,7 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# 样例书架：只收源文件，生成的不收
+# 样刊：只收源文件，生成的不收
 !examples/shelf/issues/
 examples/shelf/issues/*/*.html
 !examples/shelf/issues/*/封面.html

@@ -8,6 +8,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);ov
 h1,h2,h3,p,ul,q{margin:0;padding:0;quotes:none}
 button,input,textarea{font:inherit;color:inherit}
 button,.btn{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+a.btn{text-decoration:none;color:inherit}
 button:disabled{opacity:.55;cursor:default}
 .go{background:var(--act);color:var(--on);border-color:var(--act);font-weight:600}
 .plain{border-color:transparent;color:var(--act);padding:0 10px}
@@ -27,7 +28,7 @@ textarea{min-height:88px;resize:vertical;display:block}
 #say h1{font:800 32px/1.2 var(--sans);text-wrap:balance}
 #say p{max-width:32em}
 #acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:6px}
-#acts button{border-color:currentColor}
+#acts button,#acts .btn{border-color:currentColor;color:inherit}
 #acts .go{background:var(--heroink,#fff);color:var(--hero,var(--blue));border-color:transparent}
 #stages{display:flex;border-bottom:1px solid var(--line);max-width:1040px;margin:auto}
 #stages button{flex:1;border:0;border-radius:0;padding:0;min-height:50px;color:var(--dim)}
