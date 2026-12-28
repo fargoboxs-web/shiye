@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import urllib.error
+import urllib.request
 
 
 def who(text: str) -> dict | None:
@@ -11,4 +13,22 @@ def who(text: str) -> dict | None:
         return {"user_id": m[1]}
     if m := re.search(r"https?://xhslink\.(?:com|cn)/[\w/.-]+", text):
         return {"share_text": m[0].rstrip(".")}
+    return None
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def user_id(user: dict) -> str | None:
+    """要 24 位 ID 的地方用：短链就看它跳去哪，只看一跳，不往下抓。"""
+    if user.get("user_id") or not user.get("share_text"):
+        return user.get("user_id")
+    try:
+        urllib.request.build_opener(_Stay).open(urllib.request.Request(user["share_text"], headers={"User-Agent": "Mozilla/5.0"}), timeout=20)
+    except urllib.error.HTTPError as e:
+        return (who(e.headers.get("Location") or "") or {}).get("user_id")
+    except OSError:
+        pass
     return None

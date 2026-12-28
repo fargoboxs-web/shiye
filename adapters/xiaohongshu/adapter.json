@@ -23,6 +23,12 @@
       "env": "GETNOTE_CLIENT_ID",
       "prompt": "Get笔记 的 Client ID",
       "how": "和 API Key 在同一页"
+    },
+    {
+      "env": "APIFY_TOKEN",
+      "prompt": "Apify 的 API token（TikHub 坏了才用，可以不填）",
+      "how": "https://console.apify.com 的 Settings 里，API & Integrations 一页",
+      "optional": true
     }
   ],
   "pull": [
