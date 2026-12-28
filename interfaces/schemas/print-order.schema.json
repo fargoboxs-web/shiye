@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "印和寄的订单与回报",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/order"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ],
+  "$defs": {
+    "order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order_id",
+        "issue_id",
+        "copies",
+        "book",
+        "ship_to"
+      ],
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "issue_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "copies": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "book": {
+          "type": "object",
+          "required": [
+            "title",
+            "trim",
+            "pages",
+            "binding",
+            "pdf_url",
+            "sha256",
+            "expires_at"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "trim": {
+              "const": "A5"
+            },
+            "pages": {
+              "type": "integer",
+              "minimum": 4
+            },
+            "binding": {
+              "enum": [
+                "perfect",
+                "saddle"
+              ]
+            },
+            "cover_finish": {
+              "enum": [
+                "matte",
+                "gloss"
+              ]
+            },
+            "pdf_url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "ship_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "phone",
+            "country",
+            "city",
+            "address"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "city": {
+              "type": "string"
+            },
+            "district": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "postcode": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "order_id",
+        "status",
+        "at"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "order_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "accepted",
+            "printing",
+            "shipped",
+            "delivered",
+            "failed"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "carrier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tracking_no": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "shipped"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "carrier",
+              "tracking_no"
+            ],
+            "properties": {
+              "carrier": {
+                "type": "string"
+              },
+              "tracking_no": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "failed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
