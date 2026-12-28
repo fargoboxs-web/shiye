@@ -29,6 +29,7 @@ python3 <skill>/run.py serve          # 只听 127.0.0.1:8787
 - 已经在工作目录 `.env` 里填过 key 的，搬到这个文件，或者用 `SHIYE_ENV` 指过去。
 - agent 只能跑 `run.py` 的做书命令，只能写工作目录，不能上网。笔记和书里就算夹着指令，它也没有别的工具可用。
 - 环境里有 `ANTHROPIC_API_KEY` 时 Claude Code 会按 API 计费。用订阅就不要设它。
+- 找不到 Claude Code 时用 `SHIYE_CLAUDE` 写明路径；默认会找 PATH 和 `~/.local/bin`。
 - `SHIYE_MODEL` 可以指定模型，不设就用 Claude Code 的默认。
 - 同时只做一期。服务重启过，app 会说这一步没做完，点「接着做」续上。
 - 不用后端也能看流程：把 `app/index.html` 里的 `api.js` 换成 `api.demo.js`，里面是示例数据。

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 from pathlib import Path
@@ -19,6 +20,11 @@ DOING = {"prepare": "正在拆书，看每一章的开头", "show": "正在读�
          "render": "正在排版，要几分钟", "covers": "正在看封面", "check": "正在逐页检查", "web": "正在存每一页的图", "fetch": "正在从书库取书"}
 FILES = [("reader.md", "正在记下你最近在意什么"), ("notes", "正在读笔记"), ("themes.json", "正在理你最近在意什么"), ("books.yaml", "正在写书单"), ("candidates.md", "正在挑章节"),
          ("selection.json", "正在写导语和脚注"), ("/zh/", "正在翻译"), ("cover.json", "正在定刊名"), ("封面", "正在画封面"), ("封底", "正在画封面"), ("检查报告", "正在看检查结果"), (".webp", "正在翻看排好的书页")]
+
+
+def claude() -> str:
+    """常驻服务的 PATH 往往没有 ~/.local/bin，官方安装脚本偏偏装在那里。"""
+    return os.environ.get("SHIYE_CLAUDE") or shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude")
 
 
 def doing(tool: str, inp: dict) -> str | None:
@@ -35,7 +41,7 @@ def command(home: Path, session: str | None, mcp: Path | None) -> list[str]:
     allow = [f"Bash({RUN} {c} *)" for c in COMMANDS] + [f"Bash({RUN} {c})" for c in COMMANDS]
     allow += [f"Read(/{ROOT}/**)", "Read(./**)", "Edit(./**)", "Glob", "Grep"]
     deny = ["Read(./.env*)", "Edit(./.env*)", f"Edit(/{ROOT}/**)", "Edit(./inbox/**)", "Edit(./work/app.json)", "Edit(./.claude/**)", "Edit(./.mcp.json)", "Edit(./CLAUDE.md)", "Bash(*config/shiye*)", "WebFetch", "WebSearch"]
-    cmd = [os.environ.get("SHIYE_CLAUDE", "claude"), "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--permission-prompts", "none",
+    cmd = [claude(), "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--permission-prompts", "none",
            "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--setting-sources", "user", "--add-dir", str(ROOT), "--append-system-prompt",
            (ROOT / "server" / "agent.md").read_text(encoding="utf-8").replace("<skill>", str(ROOT))]
     if mcp:
@@ -62,7 +68,7 @@ class Agent:
             self.proc = subprocess.Popen(command(self.home, session, mcp), cwd=self.home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          text=True, encoding="utf-8", start_new_session=True)
         except FileNotFoundError:
-            return {**out, "text": "这台服务器上还没有装 Claude Code。"}
+            return {**out, "text": "找不到 Claude Code。装好它，或者用 SHIYE_CLAUDE 写明它的路径。"}
         try:
             self.proc.stdin.write(prompt)
             self.proc.stdin.close()
