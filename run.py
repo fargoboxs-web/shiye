@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parent                    # skill 目录：引�
 HOME = Path(os.environ.get("SHIYE_HOME") or Path.cwd())   # 读者的工作目录：inbox/ books/ issues/ work/ reader.md .env
 sys.path.insert(0, str(ROOT))
 
-from zine import cover_spread, inbox, parse, render, select, translate, web  # noqa: E402
+from zine import cover_spread, fence, inbox, parse, render, select, translate, web  # noqa: E402
 
 CONFIG = {"name": "拾页", "pad_to_4": True}   # 总页数补成 4 的倍数（骑马钉；差的页补成空白笔记页，放在封底前）
 BOOK_EXT = (".epub", ".pdf", ".txt", ".md", ".json", ".html")
@@ -522,11 +522,13 @@ def cmd_fetch(args):
 
 def cmd_serve(args):
     """做书台：app 和后端。凭证放在工作目录外面（SHIYE_ENV），做书的 agent 读不到。"""
+    if HOME.resolve().is_relative_to(ROOT):
+        sys.exit("工作目录不能在仓库里：agent 读得到整个仓库，会看见别人的东西")
     os.environ.setdefault("SHIYE_ENV", str(Path.home() / ".config" / "shiye" / "env"))
     Path(os.environ["SHIYE_ENV"]).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     import uvicorn
     from server.app import create
-    print(f"做书台 http://{args.host}:{args.port}　工作目录 {HOME}\n登录口令是 {os.environ['SHIYE_ENV']} 里的 SHIYE_APP_KEY")
+    print(f"做书台 http://{args.host}:{args.port}　工作目录 {HOME}\n请人来用，发这个链接：<你的网址>/?i=<{os.environ['SHIYE_ENV']} 里的 SHIYE_INVITE>")
     uvicorn.run(create(HOME), host=args.host, port=args.port, access_log=False, proxy_headers=True)
 
 
@@ -571,6 +573,7 @@ def main():
     p = sub.add_parser("web"); p.add_argument("--issue"); p.add_argument("--out")
     p = sub.add_parser("check"); p.add_argument("issue", nargs="?"); p.add_argument("--out"); p.add_argument("--pdf")
     args = ap.parse_args()
+    fence.from_env(ROOT)
     if args.cmd == "check":
         sys.exit(0 if cmd_check(args) else 1)
     {"init": cmd_init, "doctor": cmd_doctor, "pull": cmd_pull, "covers": cmd_covers, "prepare": cmd_prepare, "show": cmd_show,

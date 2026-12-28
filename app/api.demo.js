@@ -3,14 +3,13 @@
 {
 const S = {
   issue: {
-    date: '2026-12-28', stage: 'material', busy: null,
+    no: 2, date: '2026-12-28', stage: 'material', busy: null,
     notes: [
       {src: '小红书', title: '晚饭后走一小时，不带手机', text: '走到第二十分钟，脑子里的事才开始自己排队。', on: '12 月 21 日'},
       {src: 'Get笔记', title: '语音：河边', text: '今天绕远路回家，河面上全是灯，想起中学背过的秦淮河。', on: '12 月 19 日'},
       {src: '小红书', title: '一个人去小城住两天', text: '不赶景点，只认一条路，来回走三遍。', on: '12 月 14 日'},
       {src: 'Get笔记', title: '摘抄', text: '郁达夫写桐庐那几篇，找来看。', on: '12 月 11 日'},
     ],
-    from: [{id: 'getnote', name: 'Get笔记', n: 31, on: true}, {id: 'xiaohongshu', name: '小红书收藏', n: 12, on: true, cost: '这次约 0.02 美元'}],
     wants: [{id: 1, text: '想读点写夜里出门的'}],
     themes: [['散步和走路', 9], ['夜里的城市', 6], ['旧游记', 4]],
     books: [
@@ -23,14 +22,8 @@ const S = {
     ],
     pieces: [], steps: [], talk: [], name: '信步', names: ['信步', '夜行', '近游'], error: null, pages: null, report: ['页码、目录、脚注都对得上', '没有印不出来的字', '有 5 段最后一行只剩一个字，不影响读'], paper: '#F4C542',
   },
-  sources: [
-    {id: 'claude', name: 'Claude', does: '做书的人。它在你的服务器上照拾页的规矩读笔记、选书、写导语、画封面、排 PDF。', ok: true, ask: [], note: '在服务器上登录一次就行，这里不用填。'},
-    {id: 'getnote', name: 'Get笔记', does: '取最近 30 天的笔记和收藏。', ok: true, ask: [{label: 'API Key', how: '在 biji.com/openapi 建一个应用后生成'}, {label: 'Client ID', how: '和 API Key 在同一页'}], note: '只读，不改你账号里的东西。'},
-    {id: 'xiaohongshu', name: '小红书公开收藏', does: '取你公开的收藏：正文、配图、视频逐字稿。', ok: true, ask: [{label: '小红书主页链接', how: '小红书 App 里「我」，右上角分享，复制链接。收藏要先设成公开'}, {label: 'TikHub 的 API Key', how: 'tikhub.io 注册并充值后生成'}], note: '每 6 条约 0.01 美元。会在你的 Get笔记 里新建带「小红书收藏」标签的笔记。'},
-    {id: 'books', name: '书库', does: '按书名取整本电子书。', ok: false, ask: [{label: '书库的服务地址', how: '向给你书库的人要'}, {label: '书库的 key', how: '每人一个'}], note: ''},
-  ],
   files: ['达夫游记.epub'],
-  done: [{date: '2026-11-30', name: '来处', pages: 24, n: 3}],
+  done: [{no: 1, date: '2026-11-30', name: '来处', pages: 24, n: 3}],
 };
 /* 每本书里合适的章：第一个是默认选的 */
 const CH = {
@@ -49,11 +42,10 @@ const I = () => S.issue;
 let run = 0;
 const busy = async (lines, then) => { const id = ++run; for (const l of lines) { I().busy = l; emit(); await wait(1100); if (id !== run) return; } I().busy = null; then(); emit(); };
 /* 真排过的只有五篇都在的《信步》，别的组合用画的封面 */
-const settle = () => { const real = I().name === '信步' && I().pieces.map(p => p.off || p.pick ? '' : p.key).join() === 'by,yc,zj,df,bl'; I().pages = real ? 40 : null; S.done = START.done.slice(); if (real) S.done.unshift({date: I().date, name: '信步', pages: 40, n: 5}); };
+const settle = () => { const real = I().name === '信步' && I().pieces.map(p => p.off || p.pick ? '' : p.key).join() === 'by,yc,zj,df,bl'; I().pages = real ? 40 : null; S.done = START.done.slice(); if (real) S.done.unshift({no: 2, date: I().date, name: '信步', pages: 40, n: 5}); };
 const act = {
   want({text}) { I().wants.unshift({id: Date.now(), text}); },
   unwant({id}) { I().wants = I().wants.filter(w => w.id !== id); },
-  use({id, on}) { I().from.find(f => f.id === id).on = on; },
   start() { return busy(['正在取这段时间的笔记', '正在读 43 条笔记', '正在找笔记里提到的书', '正在看哪些书拿得到'], () => { I().stage = 'books'; }); },
   book({key, off}) { I().books.find(b => b.key === key).off = off; },
   add({title}) { const [t, a = ''] = title.replace(/[《》]/g, ' ').trim().split(/\s+/); I().books.push({key: 'n' + Date.now(), title: t, author: a, why: '你点名要读的', src: '', have: ''}); },
@@ -73,8 +65,6 @@ const act = {
   back({stage}) { run++; I().busy = null; I().stage = stage; },
   next() { run++; Object.assign(S, structuredClone(START)); },
   after() {}, stop() { run++; I().busy = null; }, retry() {},
-  save({id}) { S.sources.find(s => s.id === id).ok = true; },
-  off({id}) { S.sources.find(s => s.id === id).ok = false; },
 };
 window.api = {
   demo: true, state: S, on: f => subs.push(f), do: async (a, x = {}) => { act[a](x); emit(); },

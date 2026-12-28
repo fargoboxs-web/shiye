@@ -42,9 +42,8 @@ const at = () => STAGES.findIndex(s => s[0] === I().stage);
 const upload = (label, f, accept = '.epub,.pdf,.txt,.md') => el('label', {className: 'btn'}, label, el('input', {type: 'file', accept, onchange(e) { const x = e.target.files[0]; if (x) f(x); }}));
 const ok = () => I().books.filter(b => !b.off && b.have);
 
-const picked = () => I().from.filter(f => f.on), saved = () => picked().reduce((a, f) => a + f.n, 0);
 const HERO = {
-  material: () => [saved() ? `这段时间存了 ${saved()} 条` : '先放点材料进来', saved() ? '上一期之后的笔记和收藏都在这里。从里面找书，做成下一本。' : picked().length || I().wants.length ? '开始以后先去取笔记，再从里面找书。' : '在「来源」里接上你平时存东西的地方，或者在下面写一句想读什么。', btn('读这些，列书单', () => act('start'), 'go', {disabled: !picked().length && !I().wants.length})],
+  material: () => [I().private ? '先把收藏公开' : `第 ${I().no} 期`, I().private ? '拾页只看得到公开的收藏。做完这一期可以再关回去。' : I().no > 1 ? '先看你上一期之后又存了什么，再从里面找书。' : '先读你的收藏，再从里面找书。', I().private ? btn('我设好了', () => act('retry'), 'go') : I().error ? null : btn('开始做', () => act('start'), 'go')],
   books: () => [`找到 ${I().books.length} 本书`, `${ok().length} 本拿得到全文。去掉不想读的，缺的可以传电子书。`, btn('按这些书选篇', () => act('plan'), 'go', {disabled: ok().length < 1})],
   plan: () => [`${live().length} 篇，约 ${total()} 页`, total() < 80 ? '比 80 页薄一些，拿在手里会轻。可以换一篇长的，或者回书单加一本。' : total() > 100 ? '超过 100 页会偏重，可以减一篇。' : '厚度正好。', btn('就这么做', () => act('make'), 'go', {disabled: !live().length})],
   making: () => ['正在做书', '可以关掉手机，做好会在这里等你。', null],
@@ -55,11 +54,10 @@ const pdf = date => api.demo ? btn('下载 PDF', () => toast('这是流程样子
 const talk = hint => sec('跟拾页说', el('div', {className: 'talk'}, I().talk.map(m => p(m.text, m.me ? 'me' : 'quote'))), el('form', {onsubmit(e) { e.preventDefault(); const v = $('tell').value.trim(); if (v) act('tell', {text: v}).then(ok => { if (ok && $('tell')) $('tell').value = ''; }); }}, el('textarea', {id: 'tell', placeholder: hint, 'aria-label': '跟拾页说'}), btn('发给拾页', null, '', {type: 'submit'})));
 const VIEW = {
   material: () => [
-    el('div', {className: 'two', style: 'display:grid;gap:34px'},
-      I().from.length > 0 && sec('从哪里取', el('div', {}, I().from.map(f => el('label', {className: 'check'}, el('span', {}, f.name, el('br'), el('span', {className: 'dim', textContent: `${f.n} 条` + (f.cost ? `　${f.cost}` : '')})), el('input', {type: 'checkbox', checked: f.on, onchange(e) { act('use', {id: f.id, on: e.target.checked}); }}))))),
-      sec('还想读什么', el('form', {onsubmit(e) { e.preventDefault(); const v = $('want').value.trim(); if (v) act('want', {text: v}).then(ok => { if (ok && $('want')) $('want').value = ''; }); }}, el('textarea', {id: 'want', placeholder: '一本书、一个链接，或者最近在想的事', 'aria-label': '还想读什么'}), btn('放进这一期', null, '', {type: 'submit'})),
-        el('div', {className: 'rows'}, I().wants.map(w => el('div', {className: 'item'}, el('div', {className: 'top'}, p(w.text, 'quote'), btn('去掉', () => act('unwant', {id: w.id}), 'plain'))))))),
-    I().notes.length > 0 && sec('最近存的', el('div', {className: 'rows'}, I().notes.map(n => el('div', {className: 'item'}, el('div', {className: 'top'}, el('h3', {textContent: n.title}), el('span', {className: 'tag', textContent: `${n.src}　${n.on}`})), p(n.text, 'quote')))))],
+    I().private && sec('怎么公开', el('ol', {style: 'margin:0;padding-left:1.4em'}, ['打开小红书，点右下角的「我」', '点左上角的菜单，进「设置」，再进「隐私设置」', '把「收藏」改成公开', '回到这里，点「我设好了」'].map(t => el('li', {textContent: t})))),
+    sec('还想读什么', el('form', {onsubmit(e) { e.preventDefault(); const v = $('want').value.trim(); if (v) act('want', {text: v}).then(ok => { if (ok && $('want')) $('want').value = ''; }); }}, el('textarea', {id: 'want', placeholder: '一本书、一个链接，或者最近在想的事', 'aria-label': '还想读什么'}), btn('放进这一期', null, '', {type: 'submit'})),
+        el('div', {className: 'rows'}, I().wants.map(w => el('div', {className: 'item'}, el('div', {className: 'top'}, p(w.text, 'quote'), btn('去掉', () => act('unwant', {id: w.id}), 'plain')))))),
+    I().notes.length > 0 && sec(I().no > 1 ? '上一期之后新存的' : '你存的', el('div', {className: 'rows'}, I().notes.map(n => el('div', {className: 'item'}, el('h3', {textContent: n.title}), p(n.text, 'quote')))))],
   books: () => [
     I().themes.length > 0 && sec('你最近在意的', el('div', {className: 'chips'}, I().themes.map(([t, n]) => el('span', {textContent: `${t}　${n} 条`})))),
     sec('书单', el('div', {className: 'rows'}, I().books.map(b => el('div', {className: 'item' + (b.off ? ' off' : '')}, el('div', {className: 'top'}, el('h3', {textContent: `《${b.title}》　${b.author}`}), el('span', {className: 'tag' + (b.have ? '' : ' warn'), textContent: b.have || '没有全文'})),
@@ -90,17 +88,13 @@ function issue() {
   $('say').querySelector('h1').textContent = busy || h; $('say').querySelector('p').textContent = busy ? '可以先去做别的，好了会停在下一步等你。' : I().error && st === 'making' ? '停在半路了。' : t;
   $('acts').replaceChildren(...(busy ? [] : [a].flat().filter(Boolean)));
   $('stages').replaceChildren(...STAGES.map(([k, n], i) => btn(n, () => { if (i < at()) { act('back', {stage: k}); scrollTo(0, 0); } }, '', {disabled: i > at() || !!busy || (k === 'making' && st !== k), ...(k === st ? {'aria-current': 'step'} : {})})));
-  book(); const err = I().error && el('div', {className: 'talk'}, p(I().error, 'warn'), el('div', {}, btn('接着做', () => act('retry'))));
+  book(); const err = I().error && !I().private && el('div', {className: 'talk'}, p(I().error, 'warn'), el('div', {}, btn('接着做', () => act('retry'))));
   return busy && st !== 'making' ? [sec('', el('div', {className: 'step now'}, el('span'), el('b', {textContent: busy}), p(api.demo ? '示例里几秒就好，真的要几分钟。' : '要几分钟。', 'dim')), el('div', {}, btn('停下来', () => act('stop'), 'plain')))] : [err, ...VIEW[st]()];
 }
-let edit = null;
-const sources = () => [
-  sec('来源', api.demo && p('这是流程样子，里面的内容都是示例。不要在这里填真的 key。', 'warn'), el('div', {className: 'rows'}, api.state.sources.map(s => el('div', {className: 'item'}, el('div', {className: 'top'}, el('h3', {textContent: s.name}), el('span', {className: 'tag', textContent: s.ok ? '已接上' : '没接'})), p(s.does), s.note && p(s.note, 'dim'),
-    edit === s.id ? el('form', {autocomplete: 'off', onsubmit(e) { e.preventDefault(); const values = Object.fromEntries(s.ask.map((q, i) => [q.id, $(`f-${s.id}-${i}`).value])); toast('正在试连'); act('save', {id: s.id, values}, `${s.name}接上了`).then(ok => { if (ok) { edit = null; draw(); } }); }}, s.ask.map((q, i) => el('label', {}, q.label, el('input', {id: `f-${s.id}-${i}`, type: api.demo ? 'text' : 'password', autocomplete: 'off', readOnly: !!api.demo, value: api.demo ? '示例，不用填' : ''}), el('span', {className: 'dim', textContent: q.how}))), el('div', {className: 'acts'}, btn('存好并试连', null, 'go', {type: 'submit'}), btn('取消', () => { edit = null; draw(); }, 'plain')))
-      : el('div', {className: 'acts'}, s.ask.length > 0 && btn(s.ok ? '换 key' : '接上', () => { edit = s.id; draw(); }, 'plain'), s.ok && s.ask.length > 0 && btn('断开', () => { act('off', {id: s.id}, `${s.name}断开了`); }, 'plain')))))),
-  sec('笔记文件', p('没有对应来源的，把笔记导出成文件传上来：Markdown、文本、JSON、CSV 都行。', 'dim'), el('div', {}, upload('传笔记文件', file => send('inbox', file, '', '传好了'), '.md,.txt,.json,.jsonl,.csv,.html'))),
-  sec('你的电子书', p('书库里没有的书，用你自己的 EPUB 或带文字的 PDF。', 'dim'), el('div', {className: 'rows'}, api.state.files.map(f => el('div', {className: 'item'}, el('h3', {textContent: f})))), el('div', {}, upload('传电子书', file => send('books', file, '', '传好了'))))];
-const done = () => { return [sec('做好的', !api.state.done.length && p('做好的每一期都会留在这里，随时能翻。', 'dim'), el('div', {className: 'rows'}, api.state.done.map(d => el('div', {className: 'issue'}, el('img', {src: api.page(d.date, 1), alt: `《${d.name}》封面`}), el('div', {style: 'display:grid;gap:6px'}, el('h3', {style: 'font:26px/1.2 var(--kai);margin:0', textContent: d.name}), p(`${cn(d.date).join('')}　${d.n} 篇　${d.pages} 页`, 'dim'), el('div', {className: 'acts'}, btn('翻一遍', () => flip(d.date, d.pages)), pdf(d.date)))))))]; };
+const mine = () => sec('换手机看', p('把你的链接发给自己，在另一台手机上打开。这个链接就是钥匙，不要给别人。', 'dim'), el('div', {className: 'acts'}, btn('复制我的链接', async () => { try { await navigator.clipboard.writeText(await api.link()); toast('复制好了'); } catch { toast('没复制成，再点一次'); } }),
+  btn(sure ? '真的删掉，找不回来' : '删掉我的全部东西', () => { if (sure) return api.forget().catch(e => toast(e.message)); sure = true; draw(); }, 'plain warn')));
+let sure = false;
+const done = () => { return [sec('做好的', !api.state.done.length && p('做好的每一期都会留在这里，随时能翻。', 'dim'), el('div', {className: 'rows'}, api.state.done.map(d => el('div', {className: 'issue'}, el('img', {src: api.page(d.date, 1), alt: `《${d.name}》封面`}), el('div', {style: 'display:grid;gap:6px'}, el('h3', {style: 'font:26px/1.2 var(--kai);margin:0', textContent: d.name}), p(`第 ${d.no} 期　${cn(d.date).join('')}　${d.n} 篇　${d.pages} 页`, 'dim'), el('div', {className: 'acts'}, btn('翻一遍', () => flip(d.date, d.pages)), pdf(d.date))))))), !api.demo && mine()]; };
 
 function flip(date, n) {
   const st = el('div', {id: 'strip', tabIndex: 0, 'aria-label': '每一页'}, Array.from({length: n}, (_, i) => el('figure', {}, el('img', {loading: 'lazy', src: api.page(date, i + 1), alt: `第 ${i + 1} 页`})))), go = d => st.scrollBy({left: d * st.clientWidth, behavior: 'smooth'}), no = el('span', {textContent: `1 / ${n}`});
@@ -113,17 +107,17 @@ function flip(date, n) {
 let was = '';
 function login() {
   $('hero').hidden = false; $('stages').hidden = $('tabs').hidden = true; $('hero').style.cssText = '';
-  $('book').replaceChildren(); $('say').querySelector('h1').textContent = '拾页'; $('say').querySelector('p').textContent = api.locked ? '把你存下的东西，做成一本书。' : '正在打开'; $('acts').replaceChildren();
-  $('view').replaceChildren(...(api.locked ? [el('form', {style: 'max-width:26em', onsubmit(e) { e.preventDefault(); api.login($('key').value).catch(x => toast(x.message)); }}, el('label', {}, '口令', el('input', {id: 'key', type: 'password', autocomplete: 'current-password'})), btn('打开', null, 'go', {type: 'submit'}))] : []));
+  $('book').replaceChildren(); $('say').querySelector('h1').textContent = '拾页'; $('say').querySelector('p').textContent = api.locked ? '你在小红书收藏过、却没读的，做成一本书给你。' : '正在打开'; $('acts').replaceChildren();
+  $('view').replaceChildren(...(api.locked ? [el('form', {style: 'max-width:26em;margin:auto;width:100%', onsubmit(e) { e.preventDefault(); const b = e.submitter || e.target.querySelector('button'); b.disabled = true; api.begin($('link').value).catch(x => { toast(x.message); b.disabled = false; }); }}, el('label', {}, '你的小红书主页链接', el('textarea', {id: 'link', required: true, placeholder: '粘在这里'})), btn('开始', null, 'go', {type: 'submit'}), p('小红书点「我」，右上角分享，复制链接。整段粘进来就行。', 'dim'))] : []));
 }
 function draw() {
   if (!api.state) return login();
   $('tabs').hidden = false;
-  const v = {'#sources': 'sources', '#done': 'done'}[location.hash] || 'issue', key = v + I().stage + !!I().busy;
+  const v = {'#done': 'done'}[location.hash] || 'issue', key = v + I().stage + !!I().busy;
   const drafts = [...document.querySelectorAll('#view textarea,#view input[id]:not([type=radio],[type=checkbox])')].map(e => [e.id, e.value]), foc = document.activeElement?.id;
   $('hero').hidden = $('stages').hidden = v !== 'issue';
   const fin = I().stage === 'done'; $('hero').style.cssText = fin ? `--hero:${live()[0].color}` : '';
-  $('view').replaceChildren(...{issue, sources, done}[v]().filter(Boolean));
+  $('view').replaceChildren(...{issue, done}[v]().filter(Boolean));
   for (const a of document.querySelectorAll('#tabs a')) a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (key === was) { for (const [i, x] of drafts) if (i && $(i) && !$(i).readOnly) $(i).value = x; if (foc) $(foc)?.focus({preventScroll: true}); }
   else if (was) scrollTo(0, 0);

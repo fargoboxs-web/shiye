@@ -15,8 +15,9 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRETS = Path.home() / ".config" / "shiye"
-LINKS = SECRETS / "links"           # 书库给过的下载链接，run.py fetch 只认这些
+LINKS = SECRETS / "given"           # 每人一个文件：书库给过的下载链接，run.py fetch 只认这些
 RUN = f"python3 {ROOT / 'run.py'}"
+KEYS = {"SHIYE_ENV", "SHIYE_INVITE"} | {a["env"] for p in (ROOT / "adapters").glob("*/adapter.json") for a in json.loads(p.read_text(encoding="utf-8"))["ask"]}   # 不交给 agent 的
 COMMANDS = ("prepare", "show", "plan", "translate", "cover-spread", "render", "covers", "check", "web", "fetch")
 DOING = {"prepare": "正在拆书，看每一章的开头", "show": "正在读候选的章节", "plan": "正在估页数", "translate": "正在翻译", "cover-spread": "正在画封面",
          "render": "正在排版，要几分钟", "covers": "正在看封面", "check": "正在逐页检查", "web": "正在存每一页的图", "fetch": "正在从书库取书"}
@@ -57,7 +58,7 @@ def doing(tool: str, inp: dict) -> str | None:
 def command(home: Path, session: str | None, mcp: Path | None, rules: str) -> list[str]:
     allow = [f"Bash({RUN} {c} *)" for c in COMMANDS] + [f"Bash({RUN} {c})" for c in COMMANDS]
     allow += [f"Read(/{ROOT}/**)", "Read(./**)", "Edit(./**)"]        # Grep、Glob 跟着 Read 的范围走，不单独放行
-    deny = ["Read(./.env*)", "Edit(./.env*)", f"Edit(/{ROOT}/**)", "Edit(./inbox/**)", "Edit(./work/app.json)", "Edit(./.claude/**)", "Edit(./.mcp.json)", "Edit(./CLAUDE.md)", "Bash(*config/shiye*)", f"Read(/{SECRETS}/**)", "WebFetch", "WebSearch"]
+    deny = ["Read(./.env*)", "Edit(./.env*)", f"Edit(/{ROOT}/**)", "Edit(./inbox/**)", "Edit(./work/app.json)", "Edit(./work/used.json)", "Edit(./.claude/**)", "Edit(./.mcp.json)", "Edit(./CLAUDE.md)", "Bash(*config/shiye*)", f"Read(/{SECRETS}/**)", "WebFetch", "WebSearch"]
     cmd = [claude(), "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--permission-prompts", "none",
            "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--setting-sources", "user", "--add-dir", str(ROOT), "--append-system-prompt", rules]
     if mcp:
@@ -71,18 +72,19 @@ def command(home: Path, session: str | None, mcp: Path | None, rules: str) -> li
 
 
 class Agent:
-    """同时只跑一个。stop() 之后这一轮算没做完，下一句话还能接着同一个会话说。"""
+    """一个人一个。stop() 之后这一轮算没做完，下一句话还能接着同一个会话说。"""
 
     def __init__(self, home: Path):
-        self.home, self.proc = home, None
+        self.home, self.proc, self.links = home, None, LINKS / home.name
+        self.transcripts = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(home.resolve()))
 
     def run(self, prompt: str, session: str | None, mcp: Path | None, on: Callable[[str, str], None], rules: str | None = None, events: list | None = None) -> dict:
         """on(tool, 一句话) 随时报进度。返回 {ok, text, session, cost}。rules 换掉 agent.md、events 收下原始事件，只有自检用。"""
         if rules is None:
             rules = (ROOT / "server" / "agent.md").read_text(encoding="utf-8").replace("<skill>", str(ROOT))
-        env = {**{k: v for k, v in os.environ.items() if k != "SHIYE_ENV"}, "SHIYE_HOME": str(self.home), "SHIYE_LINKS": str(LINKS), "BASH_DEFAULT_TIMEOUT_MS": "1200000", "BASH_MAX_TIMEOUT_MS": "1800000"}
-        SECRETS.mkdir(parents=True, exist_ok=True, mode=0o700)
-        LINKS.write_text("", encoding="utf-8")
+        env = {**{k: v for k, v in os.environ.items() if k not in KEYS}, "SHIYE_HOME": str(self.home), "SHIYE_LINKS": str(self.links), "BASH_DEFAULT_TIMEOUT_MS": "1200000", "BASH_MAX_TIMEOUT_MS": "1800000"}
+        LINKS.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.links.write_text("", encoding="utf-8")
         asked: set[str] = set()
         out = {"ok": False, "text": "", "session": session, "cost": None}
         try:
@@ -110,7 +112,7 @@ class Agent:
                 elif e.get("type") == "user" and isinstance(e["message"].get("content"), list):
                     for b in e["message"]["content"]:
                         if b.get("tool_use_id") in asked:
-                            with LINKS.open("a", encoding="utf-8") as f:
+                            with self.links.open("a", encoding="utf-8") as f:
                                 f.writelines(u + "\n" for u in links(b.get("content")))
                 elif e.get("type") == "result":
                     out.update(ok=not e.get("is_error") and e.get("subtype") == "success", text=(e.get("result") or "").strip(), cost=e.get("total_cost_usd"))

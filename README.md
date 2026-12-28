@@ -27,7 +27,7 @@
 
 ## 在手机上看
 
-`run.py serve` 开一个做书台：在手机上接来源、看书单、改方案、点头开工，做好的每一期一直能翻。每一期仍由 agent 照 `skills/shiye/SKILL.md` 做，app 只负责传话和给你看文件。装法见 `server/README.md`。
+`run.py serve` 开一个做书台：给很多人用。用户粘一个小红书主页链接就开始，看书单、改方案、点头开工，做好的每一期一直能翻；每人的东西各放各的，key 都在后台。每一期仍由 agent 照 `skills/shiye/SKILL.md` 做，app 只负责传话和给你看文件。装法见 `server/README.md`。
 
 ## 手动跑
 

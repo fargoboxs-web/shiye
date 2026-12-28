@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import yaml
@@ -26,7 +27,8 @@ STAGES = ("material", "books", "plan", "making", "done")
 STEPS = [("翻译", "外文篇一段对一段译成中文", ("正在翻译",)), ("写导语和脚注", "每篇一段说明、三到五条脚注", ("正在写导语",)), ("定刊名", "两个字，从这几篇里来", ("正在定刊名",)),
          ("画封面", "一篇一个颜色", ("正在画封面",)), ("排版", "排成 A5，自动调版面", ("正在排版",)), ("质检", "逐页量字号、空白、页码", ("正在逐页检查", "正在看检查"))]
 FRESH = {"stage": "material", "date": None, "session": None, "busy": None, "error": None, "step": 0, "talk": [], "books_off": [], "pieces_off": [], "cost": None}
-UPLOAD = {"books": (".epub", ".pdf", ".txt", ".md"), "inbox": (".md", ".txt", ".json", ".jsonl", ".csv", ".html")}
+UPLOAD = {"books": (".epub", ".pdf", ".txt", ".md")}
+PRIVATE = "看不到你的收藏，多半是没有公开。"
 
 
 class Oops(Exception):
@@ -47,14 +49,43 @@ def read_json(p: Path, default):
         return default
 
 
+class Line:
+    """大家排一条队：机器小，同时只让几个 agent 干活，先来先做。"""
+
+    def __init__(self, width: int):
+        self.width, self.q, self.lock = width, [], threading.Lock()
+
+    def wait(self, me, halted, say) -> bool:
+        with self.lock:
+            self.q.append(me)
+        while not halted():
+            with self.lock:
+                ahead = self.q.index(me) - self.width + 1
+            if ahead <= 0:
+                return True
+            say("", f"在排队，前面还有 {ahead} 本")
+            time.sleep(1)
+        return False
+
+    def leave(self, me) -> None:
+        with self.lock:
+            if me in self.q:
+                self.q.remove(me)
+
+
+LINE = Line(int(os.environ.get("SHIYE_PARALLEL") or 1))
+
+
 class Desk:
-    def __init__(self, home: Path):
-        self.home, self.agent, self.lock, self.rev = home, Agent(home), threading.RLock(), 0
+    """一个人的。home 是这个人自己的工作目录，profile 是他的小红书主页；key 都在后台的 SHIYE_ENV 里。"""
+
+    def __init__(self, home: Path, profile: str):
+        self.home, self.profile, self.agent, self.lock, self.rev = home, profile, Agent(home), threading.RLock(), 0
         for d in ("inbox", "books", "issues", "work"):
             (home / d).mkdir(parents=True, exist_ok=True)
-        self.file, self.envf = home / "work" / "app.json", Path(os.environ.get("SHIYE_ENV") or home / ".env")
-        self.halt = False
-        self.s = {**copy.deepcopy(FRESH), "wants": [], "feedback": [], "pull_off": [], "last_pull": None, **read_json(self.file, {})}
+        self.file, self.envf = home / "work" / "app.json", Path(os.environ["SHIYE_ENV"])
+        self.halt = self.gone = False
+        self.s = {**copy.deepcopy(FRESH), "wants": [], "feedback": [], "last_pull": None, **read_json(self.file, {})}
         if self.s["busy"]:                                  # 服务重启过，上一轮没做完
             self.s.update(busy=None, error="服务器重启过，这一步没做完。")
             self.save()
@@ -62,6 +93,8 @@ class Desk:
     # ---- 小工具 ----
     def save(self):
         with self.lock:
+            if self.gone:
+                return
             self.rev += 1
             write_json(self.file, self.s)
 
@@ -84,35 +117,41 @@ class Desk:
     def selection(self) -> dict:
         return read_json(self.issue / "selection.json", {"issue": {"date": self.s["date"]}, "pieces": []})
 
-    def adapters(self) -> list[dict]:
-        return [m for p in sorted((ROOT / "adapters").glob("*/adapter.json")) if (m := read_json(p, None))]
+    def notes(self) -> list[dict]:
+        p = self.home / "work" / "notes.jsonl"
+        return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.exists() else []
 
-    def ready(self, m: dict, values: dict | None = None) -> bool:
-        values = values if values is not None else env.read(self.envf)
-        return all(values.get(a["env"]) for a in m["ask"] if not a.get("optional"))
+    def fresh(self) -> list[dict]:
+        """这一期新存的：以前哪一期都没用过的。不看时间，小红书只给发布时间，不给收藏时间。"""
+        used = read_json(self.home / "work" / "used.json", {})
+        return [n for n in self.notes() if used.get(n["id"], self.s["date"]) == self.s["date"]]
+
+    def past(self) -> list[dict]:
+        """以前做过的每一期：第几期、刊名、选过哪些章。"""
+        out = []
+        for d in reversed(self.finished()):
+            if d["date"] == self.s["date"]:
+                continue
+            issue = self.home / "issues" / d["date"]
+            books = engine.load_books(issue)
+            pieces = [(books[p["book"]]["title"], p["chapter"], translate.selected(p, books[p["book"]])[0]["title"]) for p in read_json(issue / "selection.json", {"pieces": []})["pieces"] if p["book"] in books]
+            out.append({**d, "pieces": pieces})
+        return out
 
     def tool(self, *args: str, timeout: int = 3600) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, *args], cwd=self.home, env={**os.environ, "SHIYE_HOME": str(self.home)}, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run([sys.executable, *args], cwd=self.home, env={**os.environ, "SHIYE_HOME": str(self.home), "XHS_PROFILE": self.profile}, capture_output=True, text=True, timeout=timeout)
 
     # ---- 给前端看的全部状态 ----
     def view(self) -> dict:
         with self.lock:
-            s, vals, issue = self.s, env.read(self.envf), self.issue
-            notes = [json.loads(x) for x in (self.home / "work" / "notes.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()] if (self.home / "work" / "notes.jsonl").exists() else []
-            done = self.finished()
-            since = next((d["date"] for d in done if d["date"] != s["date"]), "")
-            fresh = [n for n in notes if not n.get("time") or n["time"][:10] > since]
-            names = {m["name"]: m["title"] for m in self.adapters()} | {"file": "传上来的文件"}
-            count = {k: sum(n["source"] == k for n in fresh) for k in {n["source"] for n in fresh}}
-            on = {m["name"]: m for m in self.adapters() if m["kind"] == "notes" and self.ready(m, vals)}
+            s, issue, fresh, done = self.s, self.issue, self.fresh(), self.finished()
             cover = read_json(issue / "cover.json", {})
             mine = next((d for d in done if d["date"] == s["date"]), None)
             return {
                 "rev": self.rev,
                 "issue": {
-                    "date": s["date"], "stage": s["stage"], "busy": s["busy"], "error": s["error"], "talk": s["talk"], "wants": s["wants"], "lastPull": s["last_pull"],
-                    "from": [{"id": k, "name": names.get(k, k), "n": count.get(k, 0), "on": k not in s["pull_off"], "cost": on[k].get("costs") if k in on else None} for k in sorted(set(on) | set(count))],
-                    "notes": [{"src": names.get(n["source"], n["source"]), "title": n.get("title") or "（无题）", "text": re.sub(r"\s+", " ", n.get("note") or n["text"])[:120], "on": (n.get("time") or "")[:10]} for n in fresh[:12]],
+                    "no": sum(d["date"] != s["date"] for d in done) + 1, "date": s["date"], "private": s["error"] == PRIVATE, "stage": s["stage"], "busy": s["busy"], "error": s["error"], "talk": s["talk"], "wants": s["wants"], "lastPull": s["last_pull"],
+                    "notes": [{"title": n.get("title") or "（无题）", "text": re.sub(r"\s+", " ", n.get("note") or n["text"])[:120]} for n in fresh[:12]],
                     "total": len(fresh),
                     "themes": [t for t in read_json(self.home / "work" / "themes.json", []) if isinstance(t, list) and len(t) == 2],
                     "books": [self.book_view(b) for b in self.booklist()] if s["stage"] != "material" else [],
@@ -122,9 +161,6 @@ class Desk:
                     "paper": cover.get("paper") or "#F3EEE2", "report": [str(x) for x in read_json(issue / "交付.json", [])][:5],
                     "pages": mine and mine["pages"], "cost": s["cost"],
                 },
-                "sources": [{"id": m["name"], "name": m["title"], "does": m["does"], "ok": self.ready(m, vals), "ask": [{"id": a["env"], "label": a["prompt"], "how": a["how"]} for a in m["ask"]],
-                             "note": "。".join(x for x in (m.get("costs"), m.get("account_changes")) if x)} for m in self.adapters()],
-                "files": sorted(p.name for p in (self.home / "books").iterdir() if p.is_file() and not p.name.startswith(".")),
                 "done": done,
             }
 
@@ -156,11 +192,11 @@ class Desk:
 
     def finished(self) -> list[dict]:
         out = []
-        for d in sorted((self.home / "issues").glob("20??-??-??"), reverse=True):
+        for d in sorted((self.home / "issues").glob("20??-??-??")):
             meta = read_json(self.home / "web" / "issues" / d.name / "issue.json", None)
             if meta and self.pdf(d.name):
-                out.append({"date": d.name, "name": meta["name"], "pages": meta["pages"], "n": len(meta["pieces"])})
-        return out
+                out.append({"no": len(out) + 1, "date": d.name, "name": meta["name"], "pages": meta["pages"], "n": len(meta["pieces"])})
+        return out[::-1]
 
     def pdf(self, date: str) -> Path | None:
         d = self.home / "issues" / date
@@ -174,7 +210,7 @@ class Desk:
         if not fn:
             raise Oops("没有这个动作")
         with self.lock:
-            if self.s["busy"] and name not in ("want", "unwant", "stop", "use"):
+            if self.s["busy"] and name not in ("want", "unwant", "stop"):
                 raise Oops("正在做，等这一步停下来再改")
             fn(**a)
             self.save()
@@ -184,9 +220,6 @@ class Desk:
 
     def do_unwant(self, id: int):
         self.s["wants"] = [w for w in self.s["wants"] if w["id"] != id]
-
-    def do_use(self, id: str, on: bool):
-        self.s["pull_off"] = [x for x in self.s["pull_off"] if x != id] + ([] if on else [id])
 
     def do_book(self, key: str, off: bool):
         self.s["books_off"] = [x for x in self.s["books_off"] if x != key] + ([key] if off else [])
@@ -227,28 +260,6 @@ class Desk:
     def do_after(self, text: str):
         self.s["feedback"].append({"date": self.s["date"], "text": text.strip()[:4000]})
 
-    def do_save(self, id: str, values: dict):
-        m = next((m for m in self.adapters() if m["name"] == id), None)
-        if not m:
-            raise Oops("没有这个来源")
-        asked = {a["env"] for a in m["ask"]}
-        try:
-            env.write(self.envf, {k: str(v).strip() for k, v in values.items() if k in asked and str(v).strip()})
-        except ValueError as e:
-            raise Oops(str(e)) from e
-        if not self.ready(m):
-            raise Oops("还有没填的")
-        if m.get("test"):
-            r = self.tool(str(ROOT / "adapters" / id / m["test"]), timeout=60)
-            if r.returncode:
-                raise Oops("存好了，但没连上，请核对一下 key")
-
-    def do_off(self, id: str):
-        """断开：清掉只有它在用的值（小红书和 Get笔记 共用一套 key）。"""
-        keep = {a["env"] for m in self.adapters() if m["name"] != id and self.ready(m) for a in m["ask"]}
-        m = next((m for m in self.adapters() if m["name"] == id), {"ask": []})
-        env.write(self.envf, {a["env"]: "" for a in m["ask"] if a["env"] not in keep})
-
     def upload(self, kind: str, name: str, data: bytes, key: str = "") -> None:
         ext = Path(name).suffix.lower()
         if ext not in UPLOAD.get(kind, ()):
@@ -256,13 +267,11 @@ class Desk:
         stem = re.sub(r"[\\/\x00-\x1f<>:|?*\"]+", " ", key or Path(name).stem).strip(" .")[:80] or "未命名"
         with self.lock:
             (self.home / kind / f"{stem}{ext}").write_bytes(data)
-            if kind == "inbox":                             # 只整理，不去连来源
-                self.tool(str(ROOT / "run.py"), "pull", "--only", "-", timeout=120)
             self.save()
 
     # ---- 动作：要 agent 或脚本做一阵子的 ----
     def do_start(self):
-        """材料 → 书单。先按勾选的来源拉笔记，再让 agent 读。"""
+        """材料 → 书单。先取新的收藏，再让 agent 读。"""
         day = dt.date.today()
         while (self.home / "issues" / day.isoformat() / "selection.json").exists() and day.isoformat() != self.s["date"]:
             day += dt.timedelta(days=1)                      # 不覆盖已经做过的期
@@ -326,8 +335,12 @@ class Desk:
     def prompt_books(self) -> str:
         wants = "\n".join("- " + w["text"] for w in self.s["wants"]) or "（没有写）"
         said = "\n".join(f"- {f['date']}：{f['text']}" for f in self.s["feedback"]) or "（没有）"
-        off = "、".join(self.s["pull_off"])
-        return (f"开始新的一期，日期 {self.s['date']}。笔记已经拉好，在 work/notes-digest.md 和 work/notes.jsonl。" + (f"这一期不看这些来源的笔记：{off}。" if off else "")
+        past, fresh = self.past(), self.fresh()
+        with (self.home / "work" / "new.jsonl").open("w", encoding="utf-8") as f:
+            f.writelines(json.dumps(n, ensure_ascii=False) + "\n" for n in fresh)
+        before = "".join(f"\n- 第 {d['no']} 期《{d['name']}》：" + "；".join(f"《{b}》的「{t}」" for b, _, t in d["pieces"]) for d in past)
+        return (f"开始第 {len(past) + 1} 期，日期 {self.s['date']}。"
+                + (f"上一期以后新存的 {len(fresh)} 条在 work/new.jsonl，这一期从它们里面找书；全部笔记在 work/notes.jsonl，只用来了解这个人。\n\n以前做过的，选过的章不再选，书也尽量换新的：{before}" if past else "笔记已经拉好，在 work/notes-digest.md 和 work/notes.jsonl。")
                 + f"\n\n用户这一期点名想读的：\n{wants}\n\n用户拿到前几期纸书以后的意见（还没记进 reader.md 的记进去）：\n{said}\n\n"
                 "这一轮做第 1 步的第 2、3 条和第 2 步的第 1、2 条：读笔记，更新 reader.md，写 work/themes.json 和 books.yaml，把书库里有的书取来。先不 prepare、不选篇，写好书单就停。")
 
@@ -349,19 +362,18 @@ class Desk:
     def _work(self, target, prompt, pull, again):
         try:
             if pull:
-                self.progress("", "正在取这段时间的笔记")
-                only = [m["name"] for m in self.adapters() if m["kind"] == "notes" and self.ready(m) and m["name"] not in self.s["pull_off"]]
-                r = self.tool(str(ROOT / "run.py"), "pull", "--only", ",".join(only) or "-")
-                if r.returncode:
-                    raise Oops("笔记没取下来，看一下来源是不是还连着")
+                self.progress("", "正在取你的收藏")
+                self.pull()
                 self.s["last_pull"] = dt.datetime.now().astimezone().isoformat(timespec="minutes")
-                if not (self.home / "work" / "notes.jsonl").read_text(encoding="utf-8").strip() and not self.s["wants"]:
-                    raise Oops("还没有笔记。接一个来源、传笔记文件，或者写一句想读什么")
+                if not self.fresh() and not self.s["wants"]:
+                    raise Oops("上一期之后还没有新的收藏。再攒一攒，或者写一句想读什么。")
             if self.halt:
                 raise Oops("停下来了。")
             text = prompt()
             if again:
                 text = "上一轮没做完就停了，先看看已经做到哪里，接着做，不重做已经好的。\n\n" + text
+            if not LINE.wait(self, lambda: self.halt, self.progress):
+                raise Oops("停下来了。")
             self.progress("", "正在读笔记" if target == "books" else "正在开始")
             r = self.agent.run(text, self.s["session"], self.mcp(), self.progress)
             with self.lock:
@@ -382,6 +394,7 @@ class Desk:
             print(f"work {target}: {type(e).__name__}: {e}", file=sys.stderr)
             self.s["error"] = "出了点问题，这一步没做完。"
         finally:
+            LINE.leave(self)
             self.s["busy"] = None
             self.save()
 
@@ -395,8 +408,34 @@ class Desk:
             bad = engine.select.validate(sel, books, self.issue) if sel["pieces"] else ["还没有篇目"]
             if bad:
                 raise Oops("方案还有问题：" + bad[0])
+            had = {(b, c): d["no"] for d in self.past() for b, c, _ in d["pieces"]}
+            for p in sel["pieces"]:
+                for o in [p, *(p.get("alternates") or [])]:
+                    if n := had.get((books[p["book"]]["title"], o["chapter"])):
+                        raise Oops(f"《{books[p['book']]['title']}》的这一章第 {n} 期印过了")
         if target == "done" and not any(d["date"] == self.s["date"] for d in self.finished()):
             raise Oops("书还没有排出来")
+        if target == "done":                                # 这一期看过的笔记，下一期不再当新的
+            f = self.home / "work" / "used.json"
+            write_json(f, {n["id"]: self.s["date"] for n in self.notes()} | read_json(f, {}))
+
+    def pull(self) -> None:
+        r = self.tool(str(ROOT / "adapters" / "xiaohongshu" / "pull.py"), "--max", "50", "--inbox", str(self.home / "inbox"))
+        if r.returncode == 3:
+            raise Oops(PRIVATE)
+        if r.returncode:                                    # 欠费、限流、断网：用户管不了，细节只进后台日志
+            print(f"取收藏 {self.home.name}：{(r.stderr or r.stdout).strip()[-400:]}", file=sys.stderr)
+            raise Oops("收藏暂时没取下来，过一会儿再试。")
+        self.tool(str(ROOT / "run.py"), "pull", "--only", "-", timeout=120)
+
+    def close(self) -> None:
+        """这个人要删掉全部东西：停下手里的活，之后不再写盘。"""
+        self.halt = self.gone = True
+        self.agent.stop()
+        for _ in range(100):
+            if not self.s["busy"]:
+                break
+            time.sleep(0.1)
 
     def progress(self, _tool: str, say: str) -> None:
         with self.lock:

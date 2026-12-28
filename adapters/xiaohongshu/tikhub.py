@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import time
 import urllib.parse
@@ -19,21 +18,15 @@ import urllib.request
 
 import sys as _sys; from pathlib import Path as _P; _sys.path.append(str(_P(__file__).resolve().parents[1]))
 import env as _env; _env.load()  # 工作目录的 .env
+_sys.path.insert(0, str(_P(__file__).resolve().parent)); from link import who  # noqa: E402
 API = "https://api.tikhub.io/api/v1/xiaohongshu/app_v2/get_user_faved_notes"
 
 
-def user_id(profile: str) -> str:
-    m = re.search(r"profile/([0-9a-f]{24})", profile) or re.fullmatch(r"([0-9a-f]{24})", profile.strip())
-    if not m:
-        sys.exit(f"认不出用户 ID：{profile}（要主页链接或 24 位 ID）")
-    return m.group(1)
-
-
-def page(uid: str, cursor: str) -> dict:
+def page(user: dict, cursor: str) -> dict:
     key = os.environ.get("TIKHUB_API_KEY")
     if not key:
         sys.exit("缺 TIKHUB_API_KEY 环境变量")
-    q = urllib.parse.urlencode({"user_id": uid, **({"cursor": cursor} if cursor else {})})
+    q = urllib.parse.urlencode({**user, **({"cursor": cursor} if cursor else {})})
     req = urllib.request.Request(f"{API}?{q}", headers={"Authorization": f"Bearer {key}", "User-Agent": "curl/8.5.0"})
     for attempt in range(3):
         try:
@@ -55,17 +48,20 @@ def page(uid: str, cursor: str) -> dict:
     sys.exit("TikHub 连续失败，停在这里")
 
 
-def favorites(profile: str, limit: int = 0, cursor: str = "", rank: int = 0) -> list[dict]:
-    """返回 [{id, type: video|post, display_title, xsec_token, author, published, fav_rank}]，按收藏顺序。"""
-    uid, out, seen, n = user_id(profile), [], set(), 0
+def favorites(profile: str, limit: int = 0, cursor: str = "", rank: int = 0, known: set[str] = frozenset()) -> list[dict]:
+    """返回 [{id, type: video|post, display_title, xsec_token, author, published, fav_rank}]，按收藏顺序。
+    known 是以前取过的 ID：翻到一整页都取过就停，下一期只为新收藏的付钱。"""
+    user, out, seen, n = who(profile), [], set(), 0
+    if not user:
+        sys.exit("认不出这个小红书主页（要主页链接、分享出来的文字，或 24 位 ID）")
     while True:
-        d = page(uid, cursor); n += 1
+        d = page(user, cursor); n += 1
         # 接口偶尔中途回一页空的、说没有更多了，其实还有：同一个 cursor 再问两次确认
         for _ in range(2):
             if d.get("notes") or not cursor:
                 break
             time.sleep(2)
-            d = page(uid, cursor); n += 1
+            d = page(user, cursor); n += 1
         for x in d.get("notes") or []:
             if x["id"] in seen:
                 continue
@@ -77,6 +73,9 @@ def favorites(profile: str, limit: int = 0, cursor: str = "", rank: int = 0) -> 
                         "published": x.get("create_time"), "fav_rank": rank + len(out) + 1})
         print(f"  第 {n} 页，累计 {len(out)} 条", flush=True)
         nxt = d.get("cursor") or ""
+        ids = {x["id"] for x in d.get("notes") or []}
+        if ids and ids <= known:
+            break
         if not d.get("has_more") or not nxt or nxt == cursor or (limit and len(out) >= limit):
             break
         cursor = nxt

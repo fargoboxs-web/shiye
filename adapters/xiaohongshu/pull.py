@@ -36,6 +36,7 @@ except ImportError:
 from tikhub import favorites  # noqa: E402
 
 TAG = "小红书收藏"
+EMPTY = 3   # 列表是空的（多半没公开）时的退出码，做书台靠它教用户怎么打开
 CST = dt.timezone(dt.timedelta(hours=8))
 _raw_request = getnote._request
 
@@ -57,8 +58,15 @@ def _request(*a, **kw):
 getnote._request = _request
 RUN = str(int(time.time()))   # 幂等键带上本次运行，删过的笔记下次还能重建
 TOPIC = re.compile(r"#[^#]*?\[话题\]#")
+EMOJI = re.compile(r"\[[\u4e00-\u9fffA-Za-z]{1,8}R\]")   # 小红书自己的表情：[笑哭R]
 SHORT = 200   # 去掉话题标签后正文不到这么多字，就当作内容在图里
 IMG = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
+
+
+def clean(text: str) -> str:
+    """只去平台自己的记号：话题标签（已经另存在 tags）、表情代码、多余的空行。作者写的字一个不动。"""
+    text = EMOJI.sub("", TOPIC.sub("", text))
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t\u3000]+\n", "\n", text)).strip()
 
 
 def submit(nid: str) -> str | None:
@@ -90,34 +98,43 @@ def main():
         ap.error("给主页链接（或在 .env 里填 XHS_PROFILE），或者 --favs / --ids")
 
     t0 = time.time()
+    inbox = Path(args.inbox); inbox.mkdir(parents=True, exist_ok=True)
+    path = inbox / f"xiaohongshu-{dt.date.today().isoformat()}.jsonl"
+    # 以前哪一天取过的都跳过：中途断了能接着来，下一期也只处理新收藏的
+    done = {json.loads(l)["id"].removeprefix("xhs:") for p in inbox.glob("xiaohongshu-*.jsonl") for l in p.read_text(encoding="utf-8").splitlines() if l.strip()}
+    # 上一次整个跑完才有这个文件，里面是没转成的那几条（最多再试两次）
+    mark = inbox / ".xiaohongshu.json"
+    failed = json.loads(mark.read_text(encoding="utf-8")) if mark.exists() else []
     if args.ids:
         favs = [{"id": line.split()[0]} for line in Path(args.ids).read_text().splitlines() if line.strip()]
     elif args.favs:
         favs = [json.loads(line) for line in Path(args.favs).read_text().splitlines() if line.strip()]
     else:
-        favs = favorites(args.profile, args.max)
+        favs = favorites(args.profile, args.max, known=done | {f["id"] for f in failed} if mark.exists() else frozenset())
         if not favs:
-            sys.exit("列表是空的：收藏可能没设成公开")
+            print("列表是空的：收藏可能没设成公开", file=sys.stderr)
+            sys.exit(EMPTY)
     favs = favs[args.skip:][:args.max] if args.max else favs[args.skip:]
     print(f"① 收藏 {len(favs)} 条")
 
-    inbox = Path(args.inbox); inbox.mkdir(parents=True, exist_ok=True)
-    path = inbox / f"xiaohongshu-{dt.date.today().isoformat()}.jsonl"
-    # 已经写进 inbox 的跳过：中途断了重跑同一条命令就能接着来
-    done = {json.loads(l)["id"] for l in path.read_text().splitlines() if l.strip()} if path.exists() else set()
-    todo = [f for f in favs if f"xhs:{f['id']}" not in done]
+    tries = {f["id"]: f.get("tries", 1) for f in failed}
+    todo = [f for f in favs if f["id"] not in done and f["id"] not in tries] + [f for f in failed if tries[f["id"]] < 3]
     if done:
         print(f"  inbox 里已有 {len(done)} 条，这次处理剩下的 {len(todo)} 条")
 
     # 同时最多 batch 条在 Get笔记 里处理：做完一条就取内容，再补一条。
     # 中途断了，Get笔记 里最多留 batch 条；处理太久的不丢下不管，超过 timeout 才放弃并记下来
     ok = deleted = 0
+    lost = [f for f in failed if tries[f["id"]] >= 3]
+    give_up = lambda f: lost.append({**f, "tries": tries.get(f["id"], 0) + 1})  # noqa: E731
     queue, flying = list(todo), {}          # nid -> (task_id, 提交时间, fav)
     while queue or flying:
         while queue and len(flying) < args.batch:
             fav = queue.pop(0)
             if (t := submit(fav["id"])):
                 flying[fav["id"]] = (t, time.time(), fav)
+            else:
+                give_up(fav)
         time.sleep(15)
         for nid, (task, t1, fav) in list(flying.items()):
             r = getnote._request("POST", "/resource/note/task/progress", body={"task_id": task})
@@ -136,13 +153,17 @@ def main():
                         print(f"  Get笔记 删除失败 {r['note_id']}：{e}", file=sys.stderr)
             elif r.get("status") == "failed":
                 flying.pop(nid)
+                give_up(fav)
                 print(f"  Get笔记 处理失败 {nid}：{r.get('error_msg')}", file=sys.stderr)
             elif time.time() - t1 > args.timeout:
                 flying.pop(nid)
+                give_up(fav)
                 print(f"  等了 {args.timeout} 秒还没好，放弃 {nid}（task {task}，之后在 Get笔记 里可能会冒出来，要手动删）",
                       file=sys.stderr)
         print(f"② 已写入 {ok}，Get笔记 已删 {deleted}，处理中 {len(flying)}，排队 {len(queue)}", flush=True)
 
+    if args.profile and not (args.ids or args.favs):
+        mark.write_text(json.dumps(lost, ensure_ascii=False), encoding="utf-8")
     print(f"✓ 这次 {ok}/{len(todo)} 条 → {path}（{int(time.time() - t0)} 秒）")
 
 
@@ -165,9 +186,9 @@ def fetch(fav: dict, note_id: str, inbox: Path) -> dict:
             images.append(str(p.relative_to(inbox.parent)))
         except Exception as e:  # noqa: BLE001
             print(f"  图片下载失败 {nid} #{j}：{e}", file=sys.stderr)
-    text = IMG.sub("", content).strip()
+    text = clean(IMG.sub("", content))
     summary = n.get("content") or ""
-    if fav.get("type") != "video" and summary and len(TOPIC.sub("", text).strip()) < SHORT:
+    if fav.get("type") != "video" and summary and len(text) < SHORT:
         # 内容在图里的笔记：Get笔记 不给原始 OCR 文字，只有基于图片的 AI 整理，拿它补上
         text += "\n\n【图片内容（Get笔记 AI 整理，非原文）】\n" + summary
     return {
