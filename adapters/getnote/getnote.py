@@ -60,7 +60,7 @@ def _request(method: str, path: str, params: dict | None = None, body: dict | No
     # Open API 可能包一层 {code, data} 或 {success, data}
     # 出错时不一定带 data，所以先看成没成，再拆包
     if isinstance(payload, dict) and ("code" in payload or "success" in payload):
-        if payload.get("success") is False or payload.get("code") not in (None, 0, "0", 200):
+        if payload.get("success") is False or payload.get("code") not in (None, 0, "0", 200, "200"):
             err = payload.get("error") or {}
             raise GetNoteError(f"{path}: {err.get('reason') or payload.get('reason') or '-'} "
                                f"{err.get('message') or payload.get('message') or ''} (request_id {payload.get('request_id')})")
