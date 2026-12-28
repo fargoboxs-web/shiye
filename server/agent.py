@@ -37,13 +37,12 @@ def doing(tool: str, inp: dict) -> str | None:
     return next((say for key, say in FILES if key in path), None)
 
 
-def command(home: Path, session: str | None, mcp: Path | None) -> list[str]:
+def command(home: Path, session: str | None, mcp: Path | None, rules: str) -> list[str]:
     allow = [f"Bash({RUN} {c} *)" for c in COMMANDS] + [f"Bash({RUN} {c})" for c in COMMANDS]
     allow += [f"Read(/{ROOT}/**)", "Read(./**)", "Edit(./**)", "Glob", "Grep"]
     deny = ["Read(./.env*)", "Edit(./.env*)", f"Edit(/{ROOT}/**)", "Edit(./inbox/**)", "Edit(./work/app.json)", "Edit(./.claude/**)", "Edit(./.mcp.json)", "Edit(./CLAUDE.md)", "Bash(*config/shiye*)", "WebFetch", "WebSearch"]
     cmd = [claude(), "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--permission-prompts", "none",
-           "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--setting-sources", "user", "--add-dir", str(ROOT), "--append-system-prompt",
-           (ROOT / "server" / "agent.md").read_text(encoding="utf-8").replace("<skill>", str(ROOT))]
+           "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--strict-mcp-config", "--setting-sources", "user", "--add-dir", str(ROOT), "--append-system-prompt", rules]
     if mcp:
         cmd += ["--mcp-config", str(mcp)]
         allow.append("mcp__books")
@@ -60,12 +59,14 @@ class Agent:
     def __init__(self, home: Path):
         self.home, self.proc = home, None
 
-    def run(self, prompt: str, session: str | None, mcp: Path | None, on: Callable[[str, str], None]) -> dict:
-        """on(tool, 一句话) 随时报进度。返回 {ok, text, session, cost}。"""
+    def run(self, prompt: str, session: str | None, mcp: Path | None, on: Callable[[str, str], None], rules: str | None = None, events: list | None = None) -> dict:
+        """on(tool, 一句话) 随时报进度。返回 {ok, text, session, cost}。rules 换掉 agent.md、events 收下原始事件，只有自检用。"""
+        if rules is None:
+            rules = (ROOT / "server" / "agent.md").read_text(encoding="utf-8").replace("<skill>", str(ROOT))
         env = {**{k: v for k, v in os.environ.items() if k != "SHIYE_ENV"}, "SHIYE_HOME": str(self.home), "BASH_DEFAULT_TIMEOUT_MS": "1200000", "BASH_MAX_TIMEOUT_MS": "1800000"}
         out = {"ok": False, "text": "", "session": session, "cost": None}
         try:
-            self.proc = subprocess.Popen(command(self.home, session, mcp), cwd=self.home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.proc = subprocess.Popen(command(self.home, session, mcp, rules), cwd=self.home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          text=True, encoding="utf-8", start_new_session=True)
         except FileNotFoundError:
             return {**out, "text": "找不到 Claude Code。装好它，或者用 SHIYE_CLAUDE 写明它的路径。"}
@@ -77,6 +78,8 @@ class Agent:
                     e = json.loads(line)
                 except ValueError:
                     continue
+                if events is not None:
+                    events.append(e)
                 out["session"] = e.get("session_id") or out["session"]
                 if e.get("type") == "assistant":
                     for b in e["message"].get("content", []):
