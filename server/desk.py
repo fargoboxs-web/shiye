@@ -419,13 +419,15 @@ class Desk:
             self.store.use(self.home.name, self.s["date"])
 
     def pull(self) -> None:
-        r = self.tool(str(ROOT / "adapters" / "xiaohongshu" / "pull.py"), "--max", "50", "--inbox", str(self.home / "inbox"), "--delete-after")
+        given = self.home / "inbox" / ".favs.jsonl"         # 后台手工放的收藏列表，TikHub 取不到时用
+        r = self.tool(str(ROOT / "adapters" / "xiaohongshu" / "pull.py"), *(["--favs", str(given)] if given.exists() else []), "--max", "50", "--inbox", str(self.home / "inbox"), "--delete-after")
         self.keep()                                         # 半路断了，已经转好的也先收进来
         if r.returncode == 3:
             raise Oops(PRIVATE)
         if r.returncode:                                    # 欠费、限流、断网：用户管不了，细节只进后台日志
             print(f"取收藏 {self.home.name}：{(r.stderr or r.stdout).strip()[-400:]}", file=sys.stderr)
             raise Oops("收藏暂时没取下来，过一会儿再试。")
+        given.unlink(missing_ok=True)
 
     def keep(self) -> None:
         """转好的文字收进数据库，再导出给 agent 看的 work/notes.jsonl 和摘要。inbox 里的 jsonl 留着，取收藏时靠它知道哪些取过。"""

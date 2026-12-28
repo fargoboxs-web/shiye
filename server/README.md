@@ -58,3 +58,7 @@ key 写进 `~/.config/shiye/env`，一行一个：`TIKHUB_API_KEY`、`GETNOTE_AP
 - 取收藏时翻到以前取过的就停，不重复付钱；没转成的下次再试，最多三次。
 - 开始新一期时，把以前每期的刊名、选过的章和用户的意见交给 agent。选了印过的章，后端会拦下来。
 - `reader.md` 一直跟着这个人，每期更新。
+
+## TikHub 取不到收藏时
+
+`get_user_faved_notes` 是 TikHub 唯一能取收藏的接口，2026-12-28 起一直回 400。修好以前可以手工给列表：把 `{"id": "<24 位笔记 ID>", "type": "video" 或 "post", "display_title": "…", "fav_rank": 1}` 一行一条写进这个人的 `inbox/.favs.jsonl`，在 app 里点「接着做」。转文字、删笔记、存数据库都照常，用完这个文件就删掉。
