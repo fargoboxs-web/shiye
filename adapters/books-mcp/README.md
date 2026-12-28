@@ -6,7 +6,7 @@
 
 先看你的工具列表：已经有 `search_books` 和 `get_book` 就是接好了，跳到「两个工具」。没有再做下面三步。
 
-1. 向给你这个 skill 的人要服务地址和 key（每人一个 key）。写进工作目录的 `.env`：`BOOKS_MCP_URL=`、`BOOKS_MCP_KEY=`。
+1. 向给你这个 skill 的人要服务地址和 key（每人一个 key）。写进工作目录的 `.env`：`BOOKS_MCP_URL=`、`BOOKS_MCP_KEY=`。书库不要 key 就只填地址，下一步也不带请求头。
 2. 把它加进你这个 agent 的 MCP 配置：一个 HTTP 类型的服务，地址是 `BOOKS_MCP_URL`，带请求头 `Authorization: Bearer <BOOKS_MCP_KEY>`。各家 agent 的配置文件不同（Claude Code 是 `.mcp.json`，Codex 是 `~/.codex/config.toml`，Cursor 是 `.cursor/mcp.json`），照它自己的文档写。key 用环境变量引用，不要写死在配置文件里。
 3. 接上后工具列表里会多出 `search_books` 和 `get_book`。调一次 `search_books` 搜一本书，确认能用。
 

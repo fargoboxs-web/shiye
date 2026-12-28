@@ -449,10 +449,11 @@ class Desk:
     def mcp(self) -> Path | None:
         """书库接上了就给 agent 一份 MCP 配置。放在工作目录外面，agent 读不到里面的 key。"""
         v = env.read(self.envf)
-        if not (v.get("BOOKS_MCP_URL") and v.get("BOOKS_MCP_KEY")):
+        if not v.get("BOOKS_MCP_URL"):
             return None
         p = Path.home() / ".config" / "shiye" / "mcp.json"
         p.parent.mkdir(parents=True, exist_ok=True)
         with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-            json.dump({"mcpServers": {"books": {"type": "http", "url": v["BOOKS_MCP_URL"], "headers": {"Authorization": f"Bearer {v['BOOKS_MCP_KEY']}"}}}}, f)
+            auth = {"headers": {"Authorization": f"Bearer {v['BOOKS_MCP_KEY']}"}} if v.get("BOOKS_MCP_KEY") else {}      # 有的书库不要 key
+            json.dump({"mcpServers": {"books": {"type": "http", "url": v["BOOKS_MCP_URL"], **auth}}}, f)
         return p

@@ -18,7 +18,7 @@ mkdir -p ~/shiye-home && cd ~/shiye-home      # 不能放在仓库里
 python3 <skill>/run.py serve          # 只听 127.0.0.1:8787
 ```
 
-key 写进 `~/.config/shiye/env`，一行一个：`TIKHUB_API_KEY`、`GETNOTE_API_KEY`、`GETNOTE_CLIENT_ID`，有书库再加 `BOOKS_MCP_URL`、`BOOKS_MCP_KEY`。第一次启动会在里面生成邀请码 `SHIYE_INVITE`，把 `https://<你的网址>/?i=<邀请码>` 发给要试的人。
+key 写进 `~/.config/shiye/env`，一行一个：`TIKHUB_API_KEY`、`GETNOTE_API_KEY`、`GETNOTE_CLIENT_ID`，有书库再加 `BOOKS_MCP_URL`，它要 key 才加 `BOOKS_MCP_KEY`。第一次启动会在里面生成邀请码 `SHIYE_INVITE`，把 `https://<你的网址>/?i=<邀请码>` 发给要试的人。
 
 第一次装好，在仓库目录里跑一次 `python3 -m server.selfcheck`：它真的启动一次 Claude Code，验它读不到凭证、写不出工作目录。
 
