@@ -493,7 +493,8 @@ def cmd_web(args):
 
 
 def cmd_fetch(args):
-    """书库的 get_book 给的是一小时有效的签名链接：下载、核对 sha256、存进 books/。不打印链接。"""
+    """书库的 get_book 给的是一小时有效的签名链接：下载、核对 sha256、存进 books/。不打印链接。
+    做书台里（SHIYE_LINKS）只下书库刚给过的链接：别的地址不许连，免得笔记被夹在网址里带出去。"""
     import ipaddress
     import socket
     import urllib.parse
@@ -502,6 +503,10 @@ def cmd_fetch(args):
     name = Path(args.name).name
     if u.scheme != "https" or not u.hostname or Path(name).suffix.lower() not in BOOK_EXT:
         sys.exit("要 https 链接，文件名以 " + "、".join(BOOK_EXT) + " 结尾")
+    if os.environ.get("SHIYE_LINKS"):
+        given = Path(os.environ["SHIYE_LINKS"])
+        if args.url not in (given.read_text(encoding="utf-8").split("\n") if given.exists() else []):
+            sys.exit("这不是书库刚给的链接，不下载。先调 get_book，链接一个字不改地用")
     if not all(ipaddress.ip_address(a[4][0]).is_global for a in socket.getaddrinfo(u.hostname, 443)):
         sys.exit("这个链接指向内网，不下载")
     with urllib.request.urlopen(args.url, timeout=120) as r:
@@ -518,7 +523,7 @@ def cmd_fetch(args):
 def cmd_serve(args):
     """做书台：app 和后端。凭证放在工作目录外面（SHIYE_ENV），做书的 agent 读不到。"""
     os.environ.setdefault("SHIYE_ENV", str(Path.home() / ".config" / "shiye" / "env"))
-    Path(os.environ["SHIYE_ENV"]).parent.mkdir(parents=True, exist_ok=True)
+    Path(os.environ["SHIYE_ENV"]).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     import uvicorn
     from server.app import create
     print(f"做书台 http://{args.host}:{args.port}　工作目录 {HOME}\n登录口令是 {os.environ['SHIYE_ENV']} 里的 SHIYE_APP_KEY")

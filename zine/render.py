@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 from pathlib import Path
@@ -21,6 +22,22 @@ _LATIN_PAREN = re.compile(r"（([^）]*[A-Za-z][^）]*)）")
 
 
 _CJK_LAT = re.compile(r"(?<=[\u3400-\u4dbf\u4e00-\u9fff])(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])(?=[\u3400-\u4dbf\u4e00-\u9fff])")
+
+
+def _local_only():
+    """做书台里用：封面和正文是照外来的笔记和书做的，排版时只许取仓库和工作目录里的文件，不联网，免得内容被带出去。"""
+    from urllib.parse import unquote, urlparse
+    from weasyprint.urls import URLFetcher
+    roots = [ROOT.resolve(), Path(os.environ.get("SHIYE_HOME") or Path.cwd()).resolve()]
+
+    class Local(URLFetcher):
+        def fetch(self, url, headers=None):
+            u = urlparse(url)
+            p = Path(unquote(u.path)).resolve()
+            if u.scheme != "data" and (u.scheme != "file" or p.name.startswith(".env") or not any(p.is_relative_to(r) for r in roots)):
+                raise ValueError(f"做书台里不取外面的东西：{u.scheme}://{u.hostname or ''}")
+            return super().fetch(url, headers)
+    return Local()
 
 
 def _spacing(html: str) -> str:
@@ -605,6 +622,7 @@ def render(selection: dict, books: dict[str, dict], out_pdf: Path, config: dict,
     replayed = bool(ops)          # 照着记下来的修法排，不再接着试（接着试会把已经排好的版面又搅乱）
     for op in ops:
         _apply_fix(pieces, op)
+    fetcher = {"url_fetcher": _local_only()} if os.environ.get("SHIYE_LINKS") else {}
     tried: dict = {}
     pad, starts = 0, None
     for _ in range(120):
@@ -617,7 +635,7 @@ def render(selection: dict, books: dict[str, dict], out_pdf: Path, config: dict,
         for k, p in enumerate(pieces):
             p["odd"] = (starts[k] % 2 == 1) if starts else True
         html = tpl.render(**ctx, note_pages=pad, toc=_toc_layout(lengths), nudges=NUDGES)
-        doc = HTML(string=html, base_url=str(ROOT)).render()
+        doc = HTML(string=html, base_url=str(ROOT), **fetcher).render()
         n = len(doc.pages)
         found = {}
         for i, pg in enumerate(doc.pages, 1):

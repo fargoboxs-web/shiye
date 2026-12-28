@@ -211,14 +211,14 @@ class Desk:
             write_json(self.issue / "selection.json", sel)
 
     def do_pick(self, key: str, i: int):
-        """把第 i 个备选换上来，原来的退成备选。"""
-        sel, fields = self.selection(), ("chapter", "excerpt", "title", "context")
+        """把第 i 个备选换上来，原来的连同写好的导语、脚注一起退成备选，换回来时还在。"""
+        sel, fields = self.selection(), ("chapter", "excerpt", "title", "context", "intro", "notes", "label")
         p = next((p for p in sel["pieces"] if p["book"] == key), None)
         alts = (p or {}).get("alternates") or []
         if not 1 <= i <= len(alts):
             return
         old, new = {k: p[k] for k in fields if k in p}, alts[i - 1]
-        for k in (*fields, "intro", "notes", "label"):
+        for k in fields:
             p.pop(k, None)
         p.update({k: new[k] for k in fields if k in new})
         alts[i - 1] = old
@@ -337,7 +337,7 @@ class Desk:
 
     def prompt_make(self) -> str:
         d = self.s["date"]
-        return (f"{self.edits()}用户点头了，按 issues/{d}/selection.json 现在的篇目做书。做第 3 步和第 4 步的第 1、2 条，封面走程序线。"
+        return (f"{self.edits()}用户点头了，按 issues/{d}/selection.json 现在的篇目做书，换过章、缺导语或脚注的先补上。做第 3 步和第 4 步的第 1、2 条，封面走程序线。"
                 f"最后跑 `web --issue {d}`，写好「交付.json」。PDF 排好、检查过、每页的图存好才算完。")
 
     # ---- 后台跑 ----
