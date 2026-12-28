@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>拾页</title>
+<meta name="claude:search" content="拾页的书架：每一期纸质小册子在手机上的副本。可以翻纸书原页、读重排的正文、点一句话划线写想法或提问，所有划线汇成可搜索的记忆库，还能收下一期想读的材料。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/lxgwwenkaiscreen.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/noto-serif-sc@5.2.10/index.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161817);--ink:light-dark(#1c1f1e,#e6e5df);--dim:light-dark(#646b69,#9ba19e);--line:light-dark(#dcdfdd,#343837);--soft:light-dark(#f1f3f2,#222524);
+--hl:light-dark(#ffe27a,#6b5510);--sel:light-dark(#cfe3ff,#234468);--act:light-dark(#17434f,#8fc6d4);--on:light-dark(#fff,#0f1716);
+--song:"Noto Serif SC Variable","Noto Serif SC","Songti SC","SimSun",serif;--kai:"LXGW WenKai Screen","Kaiti SC","KaiTi",serif;--ui:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;--fs:18px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--ui);overflow-x:clip}
+h1,h2,h3,h4,p,ul,figure{margin:0;padding:0}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;min-height:44px;padding:0 14px;cursor:pointer;border-radius:6px}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.go{background:var(--act);color:var(--on);font-weight:600}
+.out{border:1px solid currentColor}
+.dim{color:var(--dim);font-size:14px}
+nav{position:fixed;inset:auto 0 0;z-index:5;display:flex;justify-content:space-around;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}
+nav a{flex:1;text-align:center;text-decoration:none;line-height:54px;color:var(--dim)}
+nav a[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 2px var(--ink)}
+.main{padding-bottom:96px}
+
+/* 书架 */
+.top{padding:28px 0 36px}
+.top .wrap{display:grid;gap:26px;justify-items:center}
+.top h1{font:400 40px/1.05 var(--kai)}
+.top .txt{display:grid;gap:14px;justify-items:center;text-align:center}
+.top .acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.bk{position:relative;display:block;aspect-ratio:148/210;width:100%;border-radius:2px 4px 4px 2px;overflow:hidden;box-shadow:0 1px 2px #0005,0 14px 28px -8px #0008;background:#ddd}
+.bk img{display:block;width:100%;height:100%}
+.bk::after{content:"";position:absolute;inset:0 auto 0 0;width:5%;background:linear-gradient(90deg,#0002,#fff3 45%,#0002)}
+.top .bk{width:min(64vw,300px)}
+.sec{padding-top:32px}
+.sec h2,.head h2{font:700 22px/1.3 var(--song)}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:26px 22px;padding-top:18px}
+.row a{text-decoration:none;display:grid;gap:10px}
+.row b{font:400 21px/1.2 var(--kai)}
+.again{margin-top:14px;padding:20px;background:var(--hl);width:100%;text-align:left;border-radius:4px;display:block}
+.again q,.card q{quotes:none;font:400 18px/1.8 var(--song);display:block}
+.again span{font-size:14px;display:block;margin-top:8px}
+
+/* 一期 */
+.bar{position:sticky;top:0;z-index:4;background:var(--bg);display:flex;align-items:center;gap:4px;height:52px;padding:0 8px;border-bottom:1px solid var(--line)}
+.bar .t{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.bar i{position:absolute;left:0;bottom:-1px;height:3px;width:0;background:var(--c,var(--ink))}
+.toc{display:grid;gap:24px;padding-top:20px}
+.toc .side{display:flex;gap:18px;align-items:center}
+.toc .side .bk{width:112px;flex:none}
+.toc h1{font:400 38px/1.1 var(--kai)}
+.list a{display:grid;grid-template-columns:18px 1fr auto;gap:16px;text-decoration:none}
+.list a>i{background:var(--c)}
+.list a>div{padding:12px 0 18px;border-top:1px solid var(--line)}
+.list b{display:block;font:600 19px/1.4 var(--song)}
+.list a>span{padding-top:12px;border-top:1px solid var(--line);font:300 24px/1.2 var(--song)}
+
+/* 读正文 */
+.div{background:var(--c);color:#1e2a30;padding:30px 0 34px}
+.div.dark{color:#f7f3e8}
+.div h1{font:700 34px/1.3 var(--song);margin-top:56px;text-wrap:balance}
+.div p{font-size:15px;margin-top:8px}
+.col{max-width:680px;margin:0 auto;padding:0 20px}
+.lead{font:400 19px/1.85 var(--kai);padding:26px 0}
+.intro{border-top:1px solid var(--ink);padding:12px 0 30px;font-size:15px;color:var(--dim)}
+.intro b{display:block;color:var(--ink);margin-bottom:4px}
+.tip{background:var(--soft);padding:12px 16px;border-radius:6px;font-size:15px;margin-bottom:22px}
+.art{font:400 var(--fs)/1.95 var(--song);overflow-wrap:anywhere}
+.art p{margin:0 0 .75em;text-indent:2em}
+.art h3,.art h4{font:700 1.1em/1.5 var(--ui);text-align:center;margin:1.8em 0 .9em}
+.art h4{text-align:left;font-size:1em}
+.art .quote,.art .verse,.art .epi,.art .epi-by{font-family:var(--kai);text-indent:0;margin-left:2em}
+.art .epi-by{text-align:right}
+.art .list{list-style:none;padding-left:1em}.art .list li{margin-bottom:.4em}
+.art .box{border:1px solid var(--line);padding:16px;margin:1.2em 0}
+.art .boxtitle{text-align:center;font-weight:700;text-indent:0}
+.art figure{margin:1.4em 0;text-align:center}.art img{max-width:100%}.art figcaption{font:15px/1.6 var(--kai)}
+.art em{font-style:normal;-webkit-text-emphasis:filled dot;text-emphasis:filled dot}
+.g{display:inline-block;width:.25em}.sp{display:inline-block;width:.26em}
+.s{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.s.hl{background:var(--hl)}
+.s.sel{background:var(--sel)}
+.s.end::after{content:"●";font-size:.5em;vertical-align:super;color:#c2410c;margin-left:.2em}
+.fn{all:unset;cursor:pointer;color:var(--act);font:600 .72em/1 var(--ui);vertical-align:super;padding:.5em .15em;text-indent:0}
+.fn::before{content:attr(data-n)}
+.pm{float:right;clear:right;margin-right:-14px;width:0;direction:rtl;white-space:nowrap;font:13px/1.95 var(--ui);color:var(--dim);text-indent:0;opacity:.75}
+.feel{margin:36px 0;padding:22px 0;border-block:1px solid var(--line);display:grid;gap:12px}
+.pick{display:flex;gap:8px;flex-wrap:wrap}
+.pick button{border:1px solid var(--line)}
+.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.act{position:fixed;inset:auto 0 0;z-index:6;background:var(--ink);color:var(--bg);display:flex;justify-content:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
+.act button{padding:0 12px;min-height:50px}
+
+/* 原页 */
+#pages{height:100vh;height:100dvh;display:flex;flex-direction:column;background:#3a3f3d;color:#fff}
+#pages .bar{background:#3a3f3d;border-color:#565c59}
+#strip{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+#strip figure{flex:0 0 100%;scroll-snap-align:center;display:flex;align-items:center;justify-content:center;padding:10px}
+#strip img{max-width:100%;max-height:100%;aspect-ratio:148/210;background:#fff;object-fit:contain;box-shadow:0 4px 18px #0007}
+#strip img{cursor:zoom-in}#strip .zoom{overflow:auto;display:block;padding:0}#strip .zoom img{max-width:none;max-height:none;width:210%;cursor:zoom-out;display:block}
+.foot{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
+.foot input{width:58px;height:44px;text-align:center;background:#0004;border:1px solid #8a918e;border-radius:6px;font-size:16px;color:#fff}
+
+/* 记忆、想读 */
+.head{padding:26px 0 14px;display:grid;gap:14px}
+.field{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:11px 14px;font-size:16px;line-height:1.6}
+textarea.field{min-height:96px;resize:vertical;display:block}
+.card{padding:20px 0;border-top:1px solid var(--line);display:grid;gap:8px}
+.card q{border-left:6px solid var(--c);padding-left:14px}
+.card .me{font:400 17px/1.75 var(--kai);white-space:pre-wrap}
+.card .acts{display:flex;flex-wrap:wrap;gap:0 4px;margin-left:-14px}
+.card .acts button{color:var(--act)}
+.empty{padding:44px 0;max-width:30em}
+dialog{border:0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));width:100%;max-width:640px;margin:auto auto 0;background:var(--bg);color:var(--ink);border-radius:14px 14px 0 0;max-height:82vh;overflow:auto}
+dialog::backdrop{background:#0007}
+dialog form,dialog>div{display:grid;gap:14px}
+dialog q{quotes:none;font:400 17px/1.8 var(--song);max-height:30vh;overflow:auto}
+.ans{white-space:pre-wrap;line-height:1.8}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:6px;min-height:48px;max-width:92vw}
+#toast button{font-weight:700}
+@media(min-width:800px){
+.top .wrap{grid-template-columns:auto 1fr;gap:56px;align-items:center}.top .txt{justify-items:start;text-align:left}.top .acts{justify-content:flex-start}.top .bk{width:300px}.top{padding:48px 0 56px}.top h1{font-size:52px}
+.toc{grid-template-columns:240px 1fr;gap:56px;padding-top:40px}.toc .side{flex-direction:column;align-items:flex-start}.toc .side .bk{width:240px}
+.row{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+#strip figure{flex-basis:50%;scroll-snap-align:start;padding:16px 0}#strip figure:nth-child(odd){justify-content:flex-start}#strip figure:nth-child(even){justify-content:flex-end}#strip figure:first-child{margin-left:50%}
+dialog{margin:auto;border-radius:14px}}
+</style>
+</head>
+<body>
+<section class="main" id="v-shelf">
+  <div class="top"><div class="wrap"><a class="bk" id="newbk"></a><div class="txt"><h1 id="newname"></h1><p id="newinfo"></p><div class="acts" id="newacts"></div></div></div></div>
+  <div class="wrap">
+    <div class="sec"><h2>从记忆里翻到</h2><div id="again"></div></div>
+    <div class="sec" id="oldsec"><h2>往期</h2><div class="row" id="old"></div></div>
+  </div>
+</section>
+<section class="main" id="v-issue" hidden><div class="bar"><button id="toshelf">‹ 书架</button><span class="t"></span><button id="topages">翻原页</button></div><div class="wrap toc"><div class="side" id="side"></div><div class="list" id="toc"></div></div></section>
+<section id="v-read" hidden><div class="bar" id="rbar"><button id="totoc">‹ 目录</button><span class="t"></span><button id="size" aria-label="换字号">字号</button><button id="here">原页</button><i></i></div><div id="body"></div></section>
+<section id="v-pages" hidden><div id="pages"><div class="bar"><button id="ptoc">‹ 目录</button><span class="t"></span><button id="ptext">读正文</button></div><div id="strip" tabindex="0" aria-label="纸书原页"></div>
+  <form class="foot" id="jump"><button type="button" id="prev" aria-label="上一页">‹</button><label for="pno">第</label><input id="pno" inputmode="numeric" autocomplete="off"><span id="pof"></span><button type="button" id="next" aria-label="下一页">›</button></form></div></section>
+<section class="main" id="v-memory" hidden><div class="wrap"><div class="head"><h2>记忆库</h2><input class="field" id="find" type="search" placeholder="搜划过的句子、想法、书名" aria-label="搜索记忆库"><div class="pick" id="kinds"></div></div><div id="cards"></div><p class="dim" id="sync"></p></div></section>
+<section class="main" id="v-next" hidden><div class="wrap"><div class="head"><h2>下一期想读</h2><form id="drop" style="display:grid;gap:10px"><label for="droptext" class="dim">一本书、一个链接，或者最近在想的事</label><textarea class="field" id="droptext"></textarea><button class="go">放进下一期</button></form></div><div id="drops"></div><div id="idea" class="card" hidden><p>根据你划过的句子，提几个下一期可以走的方向。</p><button class="out" id="ideago">看看可以读什么</button><div id="ideas"></div></div><div class="card"><p class="dim">做下一期之前，把记忆库和这份清单交给拾页。</p><button class="out" id="copyall">复制全部，交给拾页</button></div></div></section>
+<div class="act" id="act" hidden><button data-a="mark">划线</button><button data-a="note">写想法</button><button data-a="ask" hidden>问一问</button><button data-a="more">＋下一句</button><button data-a="off" aria-label="取消">✕</button></div>
+<nav id="nav"><a href="#shelf">书架</a><a href="#memory">记忆</a><a href="#next">想读</a></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const SHELF=/*SHELF*/[];
+const $=i=>document.getElementById(i), $$=(q,r=document)=>[...r.querySelectorAll(q)];
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a==='style'?e.style.cssText=v:a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(x=>x!=null&&x!==false));return e};
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem('shiye:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('shiye:'+k,JSON.stringify(v))}catch{}}};
+const issueOf=d=>SHELF.find(s=>s.date===d), pg=(d,n)=>`issues/${d}/p${String(n).padStart(3,'0')}.webp`;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const day=t=>{const d=new Date(t);return [d.getFullYear(),d.getMonth()+1,d.getDate()].join('.')};
+
+/* ---- 记录：每条一个文档，按 t（毫秒）后写的为准；删除留一个 gone 标记，别的设备才知道 ---- */
+const recs=new Map(ls.get('recs',[]).map(r=>[r.id,r]));
+let doc=null, state='local', chain=Promise.resolve();
+const save=()=>ls.set('recs',[...recs.values()]);
+const push=r=>{if(doc)chain=chain.then(()=>doc(r.id).set(r)).then(()=>{state='ok'},()=>{state='fail'}).then(syncLine)};
+const put=r=>{r={...r,t:Date.now()};recs.set(r.id,r);save();push(r);return r};
+const all=k=>[...recs.values()].filter(r=>r.kind===k&&!r.gone);
+const drop=(r,again)=>{put({...r,gone:true});again();toast('删掉了','撤销',()=>{put({...r});again()})};
+const syncLine=()=>{$('sync').textContent={local:'现在只存在这台设备的浏览器里。',ok:'已跟着你的账号同步，换一台设备也在。',fail:'刚才有一条没同步上，先存在这台设备里。'}[state]};
+let tt;const toast=(m,b,f)=>{const t=$('toast');t.replaceChildren(m,b?el('button',{textContent:b,onclick(){t.hidden=true;f()}}):el('span',{style:'width:10px'}));t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)};
+const copy=async(s,m)=>{try{await navigator.clipboard.writeText(s);toast(m)}catch{const a=el('textarea',{className:'field',value:s,readOnly:true});sheet(el('p',{textContent:'这里不能直接复制，长按全选：'}),a);a.select()}};
+const sheet=(...k)=>{const d=$('dlg');d.replaceChildren(el('div',{},...k,el('button',{textContent:'关闭',onclick(){d.close()}})));if(!d.open)d.showModal()};
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
+
+/* ---- 书架 ---- */
+const cover=s=>el('img',{src:pg(s.date,1),alt:`《${s.name}》封面`});
+const marks=d=>all('mark').filter(m=>m.issue===d);
+const info=s=>{const n=marks(s.date).length;return `${s.cn}　${s.pages} 页`+(n?`　划了 ${n} 句`:'')};
+const lastRead=s=>all('read').filter(r=>r.issue===s.date&&r.pct<.97).sort((a,b)=>b.t-a.t)[0];
+function shelf(){
+  const s=SHELF[0],c=s.pieces[0],top=$('v-shelf').querySelector('.top');
+  top.style.cssText=`background:${c.color};color:${c.dark?'#f7f3e8':'#1e2a30'}`;
+  $('newbk').href='#i-'+s.date;$('newbk').replaceChildren(cover(s));$('newname').textContent=s.name;$('newinfo').textContent=info(s);
+  const r=lastRead(s),p=r&&s.pieces.find(p=>p.id===r.piece);
+  const link=(h,t,cl)=>el('button',{className:cl,textContent:t,onclick(){location.hash=h}});
+  $('newacts').replaceChildren(link(p?`r-${s.date}-${p.id}`:'i-'+s.date,p?`接着读《${p.title}》`:'打开这一期','out'),link(`b-${s.date}-1`,'翻纸书原页','out'));
+  $('oldsec').hidden=SHELF.length<2;
+  $('old').replaceChildren(...SHELF.slice(1).map(s=>el('a',{href:'#i-'+s.date},el('span',{className:'bk'},cover(s)),el('span',{},el('b',{textContent:s.name}),el('br'),el('span',{className:'dim',textContent:info(s)})))));
+  const m=all('mark').sort((a,b)=>a.id<b.id?-1:1),k=[...day(Date.now())].reduce((a,c)=>a*31+c.charCodeAt()|0,7);
+  const x=m[Math.abs(k)%(m.length||1)];
+  $('again').replaceChildren(x?el('button',{className:'again',onclick(){openMark(x)}},el('q',{textContent:x.text}),el('span',{textContent:(x.note?x.note+'　':'')+where(x)})):el('p',{className:'dim',style:'padding-top:8px',textContent:'还没有划过线。读的时候点一句话，它会存进记忆库，以后每天在这里翻出一句。'}));
+}
+const pieceOf=m=>issueOf(m.issue)?.pieces.find(p=>p.id===m.piece);
+const where=m=>`《${m.title}》　${m.name}　纸书第 ${m.page} 页`;
+const openMark=m=>{if(!pieceOf(m))return toast('这一期不在书架上');jumpTo=m.keys[0];const h=`#r-${m.issue}-${m.piece}`;location.hash===h?route():location.hash=h};
+
+/* ---- 目录 ---- */
+let cur=null,data={},jumpTo=null;
+const load=d=>data[d]??=fetch(`issues/${d}/issue.json`).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{delete data[d];throw e});
+function issue(s){
+  $('v-issue').querySelector('.t').textContent='';
+  $('side').replaceChildren(el('a',{className:'bk',href:`#b-${s.date}-1`},cover(s)),el('div',{},el('h1',{textContent:s.name}),el('p',{className:'dim',textContent:info(s)})));
+  const max=Math.max(...s.pieces.map(p=>p.chars));
+  $('toc').replaceChildren(...s.pieces.map(p=>{const r=recs.get(`read-${s.date}-${p.id}`),n=marks(s.date).filter(m=>m.piece===p.id).length;
+    return el('a',{href:`#r-${s.date}-${p.id}`,style:`--c:${p.color};min-height:${Math.round(84+70*p.chars/max)}px`},el('i'),
+      el('div',{},el('b',{textContent:p.title}),el('span',{className:'dim',textContent:`《${p.book}》${p.author}`}),el('br'),el('span',{className:'dim',textContent:`约 ${p.minutes} 分钟`+(r?.pct>.97?'　读完了':r?.pct>.02?`　读到 ${Math.round(r.pct*100)}%`:'')+(n?`　划了 ${n} 句`:'')})),el('span',{textContent:p.page}))}));
+}
+
+/* ---- 读正文：把每段切成句子，每句一个 段.句 编号 ---- */
+const SENT=/[^。！？；…]*[。！？；…]+[」』”’）》]*|[^。！？；…]+$/g, HAN=/[\u3400-\u9fff]/g;
+let P=null,sel=[],ask=null;
+function split(t,b){
+  const pgs=(t.dataset.pg||'').split(',').map(x=>x.split(':').map(Number));
+  const w=document.createTreeWalker(t,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('.fn')?2:1}),ns=[];while(w.nextNode())ns.push(w.currentNode);
+  let n=0,han=0;
+  for(const x of ns){const f=document.createDocumentFragment();
+    for(const s of x.data.match(SENT)||[x.data]){let page=pgs[0][0];for(const[p,o]of pgs)if(o<=han)page=p;
+      f.append(el('span',{className:'s','data-k':b+'.'+n,'data-page':page,textContent:s}));han+=(s.match(HAN)||[]).length;if(/[。！？；…][」』”’）》]*$/.test(s))n++}
+    x.replaceWith(f)}
+}
+async function read(s,pid){
+  const meta=s.pieces.find(p=>p.id===pid);if(!meta)return location.hash='i-'+s.date;
+  const host=$('body');host.replaceChildren(el('p',{className:'col',style:'padding-top:40px',textContent:'正在打开…'}));
+  $('rbar').querySelector('.t').textContent=meta.title;$('rbar').style.setProperty('--c',meta.color);
+  let d;try{d=await load(s.date)}catch{host.replaceChildren(el('div',{className:'col empty'},el('p',{textContent:'这一篇没有打开，可能是网络断了。'}),el('button',{className:'out',textContent:'再试一次',onclick:route})));return}
+  if(location.hash!==`#r-${s.date}-${pid}`)return;
+  const p=d.pieces.find(p=>p.id===pid),i=d.pieces.indexOf(p),nx=d.pieces[i+1];P={...p,issue:s.date,name:s.name};
+  const art=el('article',{className:'art',id:'art',innerHTML:p.html});
+  $$('.t',art).forEach((t,b)=>split(t,b));
+  let last=0;for(const x of $$('.s',art)){const g=+x.dataset.page;if(g!==last){x.before(el('span',{className:'pm',textContent:g,title:'纸书第 '+g+' 页'}));last=g}}
+  const lead=el('p',{className:'lead',innerHTML:p.lead}),intro=el('div',{className:'intro'},el('b',{textContent:'本期选读'}),el('span',{textContent:p.label}),el('br'),el('span',{innerHTML:p.intro}));
+  const rid=`read-${s.date}-${pid}`,rec=()=>recs.get(rid)||{id:rid,kind:'read',issue:s.date,piece:pid,title:p.title,pct:0};
+  const feel=el('div',{className:'pick'}),say=el('textarea',{className:'field',id:'say',placeholder:'想说一句的话写在这里，做下一期时会读到',value:rec().say||'',onchange(){put({...rec(),say:say.value.trim()})}});
+  const paint=()=>feel.replaceChildren(...['有用','还行','不合胃口'].map(f=>el('button',{textContent:f,'aria-pressed':rec().feel===f,onclick(){put({...rec(),feel:rec().feel===f?'':f});paint()}})));paint();
+  host.replaceChildren(el('header',{className:'div'+(p.dark?' dark':''),style:`--c:${p.color}`},el('div',{className:'col'},el('h1',{textContent:p.title}),el('p',{textContent:`《${p.book}》　${p.author}`+(p.translator?`　${p.translator} 译`:'')+(p.year?`　${p.year}`:'')}),el('p',{textContent:`约 ${p.minutes} 分钟　纸书第 ${p.page} 页起`}))),
+    el('div',{className:'col'},lead,intro,ls.get('tip')?null:el('p',{className:'tip',id:'tip',textContent:'点任意一句话，可以划线、写想法。右边的小数字是纸书的页码，点「原页」能看到那一页。'}),art,
+    el('div',{className:'feel'},el('b',{textContent:'这一篇对你怎么样？'}),feel,say),
+    el('div',{style:'padding-bottom:110px'},nx?el('button',{className:'go',textContent:`下一篇：${nx.title}`,onclick(){location.hash=`r-${s.date}-${nx.id}`}}):el('button',{className:'go',textContent:'读完了，回目录',onclick(){location.hash='i-'+s.date}}))));
+  paintMarks();scrollTo(0,0);
+  const go=jumpTo;jumpTo=null;
+  const to=go?.page?$$('.s',art).find(x=>+x.dataset.page>=go.page):go&&art.querySelector(`[data-k="${go}"]`);
+  if(to)to.scrollIntoView({block:'center'});else if(!go&&rec().at&&rec().pct<.97)art.querySelector(`[data-k="${rec().at}"]`)?.scrollIntoView({block:'start'});
+  progress();
+}
+const nowAt=()=>$$('#art .s').find(x=>x.getBoundingClientRect().bottom>70);
+const pct=()=>{const a=$('art');if(!a)return 0;const r=a.getBoundingClientRect();return Math.min(1,Math.max(0,(innerHeight-r.top)/r.height))};
+const progress=()=>{$('rbar').querySelector('i').style.width=pct()*100+'%'};
+const leave=()=>{if(!P||!$('art')||$('v-read').hidden)return;const id=`read-${P.issue}-${P.id}`,o=recs.get(id),v=pct(),at=nowAt()?.dataset.k;if(scrollY<200||(o&&o.at===at))return;put({...(o||{id,kind:'read',issue:P.issue,piece:P.id,title:P.title}),pct:Math.max(v,o?.pct>.97?1:0),at})};
+let sc;addEventListener('scroll',()=>{if($('v-read').hidden)return;progress();clearTimeout(sc);sc=setTimeout(leave,1500)},{passive:true});
+document.addEventListener('visibilitychange',()=>document.hidden&&leave());
+function paintMarks(){
+  if(!P)return;$$('#art .s').forEach(x=>x.classList.remove('hl','end'));
+  for(const m of all('mark').filter(m=>m.issue===P.issue&&m.piece===P.id)){for(const k of m.keys)$$(`#art [data-k="${k}"]`).forEach(x=>x.classList.add('hl'));if(m.note||m.qa?.length)$$(`#art [data-k="${m.keys.at(-1)}"]`).at(-1)?.classList.add('end')}}
+const choose=ks=>{sel=ks;$$('#art .s').forEach(x=>x.classList.toggle('sel',ks.includes(x.dataset.k)));$('act').hidden=!ks.length};
+const order=()=>[...new Set($$('#art .s').map(x=>x.dataset.k))];
+const words=ks=>ks.map(k=>$$(`#art [data-k="${k}"]`).map(x=>x.textContent).join('')).join('');
+const markAt=k=>all('mark').find(m=>m.issue===P?.issue&&m.piece===P.id&&m.keys.includes(k));
+const make=(x={})=>{const m=put({id:'m-'+uid(),kind:'mark',issue:P.issue,name:P.name,piece:P.id,title:P.title,book:P.book,author:P.author,color:P.color,keys:sel,text:words(sel),page:+$(`art`).querySelector(`[data-k="${sel[0]}"]`).dataset.page,note:'',made:Date.now(),...x});choose([]);paintMarks();ls.set('tip',1);if($('tip'))$('tip').remove();return m};
+$('body').addEventListener('click',e=>{
+  const f=e.target.closest('.fn');if(f)return sheet(el('p',{textContent:f.dataset.note}));
+  if(!getSelection().isCollapsed)return;
+  const x=e.target.closest('.s');if(!x)return choose([]);
+  const m=markAt(x.dataset.k);if(m){choose([]);return edit(m)}
+  choose(sel.length===1&&sel[0]===x.dataset.k?[]:[x.dataset.k])});
+document.addEventListener('selectionchange',()=>{const g=getSelection();if(g.isCollapsed||!$('art')||!g.rangeCount||!$('art').contains(g.anchorNode))return;clearTimeout(document.st);document.st=setTimeout(()=>{if(!g.isCollapsed)choose([...new Set($$('#art .s').filter(x=>g.containsNode(x,true)).map(x=>x.dataset.k))])},350)});
+$('act').addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;getSelection().removeAllRanges();
+  if(a==='off')choose([]);
+  if(a==='mark'){const m=make();toast('存进记忆库了','撤销',()=>{put({...m,gone:true});paintMarks()})}
+  if(a==='note')edit(make());
+  if(a==='ask')question(make());
+  if(a==='more'){const o=order(),k=o[o.indexOf(sel.at(-1))+1];if(k)choose([...sel,k])}});
+const refresh=()=>{paintMarks();if(!$('v-memory').hidden)memory();if(!$('v-shelf').hidden)shelf()};
+function edit(m){
+  const n=el('textarea',{className:'field',id:'note',value:m.note||'',placeholder:'写下此刻的想法','aria-label':'想法'});
+  const done=()=>{if(n.value.trim()!==(recs.get(m.id).note||'')&&!recs.get(m.id).gone)put({...recs.get(m.id),note:n.value.trim()});refresh()};
+  sheet(el('q',{textContent:m.text}),el('p',{className:'dim',textContent:where(m)}),n,...(m.qa||[]).map(q=>el('div',{},el('b',{textContent:q.q}),el('p',{className:'ans',textContent:q.a}))),
+    el('div',{className:'pick'},el('button',{className:'go',textContent:'存好',onclick(){$('dlg').close()}}),ask&&P?.id===m.piece&&el('button',{textContent:'问一问',onclick(){done();question(recs.get(m.id))}}),el('button',{textContent:'删掉划线',onclick(){$('dlg').close();drop(recs.get(m.id),refresh)}})));
+  $('dlg').addEventListener('close',done,{once:true})}
+function question(m){
+  const q=el('input',{className:'field',id:'q',placeholder:'想问什么','aria-label':'问题'}),a=el('p',{className:'ans','aria-live':'polite'});let busy=null;
+  const go=async t=>{if(!t||busy)return;busy=new AbortController();a.textContent='正在读这一篇…';
+    const text=$('art').innerText.slice(0,16000);
+    try{const r=await ask([{role:'user',content:`你在陪一位读者读一篇文章。只用中文回答，两三句话到一小段，平实直接，不用排比、反问和格言，不用 Markdown。以原文为依据；原文没讲到的，说明这是原文之外的知识；拿不准就说拿不准。\n\n文章：《${P.title}》，${P.author}\n<原文>\n${text}\n</原文>\n\n读者停在这一句：「${m.text}」\n读者问：${t}`}],{signal:busy.signal,onText:({text})=>{a.textContent=text}});
+      a.textContent=r.text;const c=recs.get(m.id);put({...c,qa:[...(c.qa||[]),{q:t,a:r.text}]});paintMarks();q.value=''}
+    catch(e){if(e?.name!=='AbortError'&&e?.code!=='aborted')a.textContent=e?.code==='rate_limited'?'问得有点密，过一会儿再试。':'没有问成，再试一次。'}busy=null};
+  sheet(el('q',{textContent:m.text}),el('div',{className:'pick'},...['这句在说什么','有什么背景','有没有相反的看法'].map(t=>el('button',{textContent:t,onclick(){go(t)}}))),el('form',{onsubmit(e){e.preventDefault();go(q.value.trim())}},q,el('button',{className:'go',textContent:'问'})),a);
+  $('dlg').addEventListener('close',()=>busy?.abort(),{once:true})}
+const SIZES=[16,18,20,23];$('size').onclick=()=>{const a=nowAt(),i=(SIZES.indexOf(ls.get('fs',18))+1)%4;ls.set('fs',SIZES[i]);document.documentElement.style.setProperty('--fs',SIZES[i]+'px');if(a&&scrollY>300)a.scrollIntoView({block:'start'})};
+document.documentElement.style.setProperty('--fs',ls.get('fs',18)+'px');
+
+/* ---- 原页 ---- */
+let pno=1;
+function pages(s,n){
+  const st=$('strip');if(st.dataset.d!==s.date){st.dataset.d=s.date;st.replaceChildren(...Array.from({length:s.pages},(_,i)=>el('figure',{},el('img',{loading:'lazy',src:pg(s.date,i+1),alt:`纸书第 ${i+1} 页`}))))}
+  $('pof').textContent=`页，共 ${s.pages} 页`;turn(n,'instant')}
+const turn=(n,b='smooth')=>{const f=$('strip').children;n=Math.min(f.length,Math.max(1,n));f[n-1].scrollIntoView({behavior:b,block:'nearest',inline:innerWidth<800?'center':n%2?'end':'start'});see(n)};
+const pieceAt=(s,n)=>s.pieces.filter(p=>p.page<=n).at(-1);
+const see=n=>{if(n!==pno)$$('#strip .zoom').forEach(f=>f.classList.remove('zoom'));pno=n;if(document.activeElement!==$('pno'))$('pno').value=n;const p=pieceAt(cur,n);$('pages').querySelector('.t').textContent=p&&n<cur.pages?p.title:cur.name;$('ptext').hidden=!p||n===cur.pages};
+let ps;$('strip').addEventListener('scroll',()=>{clearTimeout(ps);ps=setTimeout(()=>{if(!cur||$('v-pages').hidden)return;const st=$('strip'),mid=st.getBoundingClientRect(),x=mid.left+(innerWidth<800?mid.width/2:mid.width/4),f=[...st.children],i=f.findIndex(q=>q.getBoundingClientRect().right>x);if(i>=0)see(i+1)},120)});
+$('strip').addEventListener('click',e=>{const i=e.target.closest('img');if(!i)return;const f=i.parentElement,b=i.getBoundingClientRect(),x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;
+  if(f.classList.toggle('zoom')){f.scrollLeft=x*i.offsetWidth-f.clientWidth/2;f.scrollTop=y*i.offsetHeight-f.clientHeight/2}});
+const step=()=>innerWidth<800?1:2;
+$('prev').onclick=()=>turn(pno-step());$('next').onclick=()=>turn(pno+step());
+$('jump').onsubmit=e=>{e.preventDefault();$('pno').blur();const n=parseInt($('pno').value);n?turn(n,'instant'):see(pno)};
+$('pno').onfocus=e=>e.target.select();
+addEventListener('keydown',e=>{if($('v-pages').hidden||/INPUT|TEXTAREA/.test(e.target.tagName))return;const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();turn(pno+d*step())}});
+$('ptext').onclick=()=>{const p=pieceAt(cur,pno);jumpTo=pno>p.page?{page:pno}:null;location.hash=`r-${cur.date}-${p.id}`};
+$('here').onclick=()=>{const x=nowAt();location.hash=`b-${P.issue}-${scrollY<200||!x?P.page:x.dataset.page}`};
+$('ptoc').onclick=$('totoc').onclick=()=>location.hash='i-'+cur.date;$('toshelf').onclick=()=>location.hash='shelf';$('topages').onclick=()=>location.hash=`b-${cur.date}-1`;
+
+/* ---- 记忆库 ---- */
+let kind='全部';
+function memory(){
+  const q=$('find').value.trim().toLowerCase(),ms=all('mark').sort((a,b)=>b.made-a.made);
+  const ks=['全部','有想法','问过'],hit=m=>(kind==='全部'||(kind==='有想法'?m.note:m.qa?.length))&&(!q||[m.text,m.note,m.title,m.book,m.author,m.name,...(m.qa||[]).flatMap(x=>[x.q,x.a])].join('\n').toLowerCase().includes(q));
+  $('kinds').replaceChildren(...ks.map(k=>el('button',{textContent:k,'aria-pressed':k===kind,onclick(){kind=k;memory()}})));$('kinds').hidden=$('find').hidden=!ms.length;
+  const s=ms.filter(hit);
+  $('cards').replaceChildren(...(s.length?s.map(m=>el('div',{className:'card',style:`--c:${m.color}`},el('q',{textContent:m.text}),m.note&&el('p',{className:'me',textContent:m.note}),...(m.qa||[]).map(x=>el('details',{},el('summary',{textContent:x.q}),el('p',{className:'ans',textContent:x.a}))),el('p',{className:'dim',textContent:`${where(m)}　${day(m.made)}`}),
+    el('div',{className:'acts'},el('button',{textContent:'回到原文',onclick(){openMark(m)}}),el('button',{textContent:'看纸书那一页',onclick(){location.hash=`b-${m.issue}-${m.page}`}}),el('button',{textContent:m.note?'改想法':'写想法',onclick(){edit(m)}})))):[el('p',{className:'empty',textContent:ms.length?'没有找到。换个词试试。':'划过的句子、写过的想法、问过的问题，都会收在这里，每一条都记着它在哪一期纸书的第几页。'})]));
+  syncLine()}
+$('find').oninput=memory;
+
+/* ---- 想读 ---- */
+function next(){
+  $('drops').replaceChildren(...all('want').sort((a,b)=>b.made-a.made).map(w=>el('div',{className:'card'},el('p',{className:'me',textContent:w.text}),w.why&&el('p',{className:'dim',textContent:w.why}),el('div',{className:'acts'},/^https?:\/\/\S+$/.test(w.text)&&el('a',{href:w.text,target:'_blank',rel:'noopener',style:'line-height:44px;padding:0 14px',textContent:'打开链接'}),el('button',{textContent:'改',onclick(){const t=el('textarea',{className:'field',id:'want',value:w.text});sheet(t,el('button',{className:'go',textContent:'存好',onclick(){if(t.value.trim())put({...w,text:t.value.trim()});$('dlg').close();next()}}))}}),el('button',{textContent:'删掉',onclick(){drop(w,next)}})))));
+  $('idea').hidden=!ask||!all('mark').length}
+const want=(text,why='')=>{put({id:'w-'+uid(),kind:'want',text,why,made:Date.now()});next()};
+$('droptext').value=ls.get('draft','');$('droptext').oninput=e=>ls.set('draft',e.target.value);
+$('drop').onsubmit=e=>{e.preventDefault();const v=$('droptext').value.trim();if(!v)return $('droptext').focus();want(v);$('droptext').value='';ls.set('draft','');toast('放进下一期了')};
+$('ideago').onclick=async()=>{const b=$('ideago'),o=$('ideas');b.disabled=true;o.textContent='正在翻你的记忆库…';
+  const m=all('mark').sort((a,b)=>b.made-a.made).slice(0,60).map(m=>`《${m.title}》：${m.text}${m.note?`（想法：${m.note}）`:''}`),f=all('read').filter(r=>r.feel||r.say).map(r=>`《${r.title}》：${r.feel||''} ${r.say||''}`),w=all('want').map(w=>w.text);
+  try{const r=await ask.json(`你是一本私人小册子的编辑，为同一位读者准备下一期。根据下面的记录提 3 本值得选一章的书，只提你确定真实存在、有中文版或中文原著的书，不重复读过的和已经想读的。why 用一两句平实的中文说明它接着读者的哪一条记录往下走。\n\n划线：\n${m.join('\n')}\n\n读后反应：\n${f.join('\n')}\n\n已经想读：\n${w.join('\n')}\n\n读过的书：${[...new Set(SHELF.flatMap(s=>s.pieces.map(p=>p.book)))].join('、')}\n\n只回 JSON 数组：[{"title":"","author":"","why":""}]`);
+    if(!Array.isArray(r))throw 0;o.replaceChildren(...r.slice(0,3).map(x=>el('div',{className:'card'},el('b',{textContent:`《${x.title}》　${x.author}`}),el('p',{textContent:x.why}),el('button',{className:'out',textContent:'放进下一期',onclick(e){want(`《${x.title}》${x.author}`,String(x.why));e.target.disabled=true;e.target.textContent='放好了'}}))),el('p',{className:'dim',textContent:'书目是 Claude 提的，取书时会再核对版本。'}))}
+  catch{o.textContent='这次没有提出来，再试一次。'}b.disabled=false};
+/* 一行一条 notes.jsonl（interfaces/inbox.md），存成 inbox/web.jsonl 就能被 run.py pull 认出来 */
+$('copyall').onclick=()=>{const iso=t=>new Date(t).toISOString();const L=[...all('mark').map(m=>({id:'web:'+m.id,source:'web',kind:'book_highlight',time:iso(m.made),title:`《${m.title}》${m.author}`,text:m.text,note:[m.note,...(m.qa||[]).map(x=>'问：'+x.q)].filter(Boolean).join('\n')||null,tags:[m.name,`第${m.page}页`]})),...all('read').filter(r=>r.feel||r.say).map(r=>({id:'web:'+r.id,source:'web',kind:'note',time:iso(r.t),title:`读后：《${r.title}》`,text:[r.feel,r.say].filter(Boolean).join('。')})),...all('want').map(w=>({id:'web:'+w.id,source:'web',kind:'note',time:iso(w.made),title:'下一期想读',text:w.text}))];
+  L.length?copy(L.map(x=>JSON.stringify(x)).join('\n'),`复制了 ${L.length} 条`):toast('还没有可以交的东西')};
+
+/* ---- 路由 ---- */
+function route(){
+  const h=location.hash.slice(1),m=h.match(/^([irb])-(\d{4}-\d\d-\d\d)(?:-(\w+))?$/),s=m&&issueOf(m[2]);
+  const v=s?{i:'issue',r:'read',b:'pages'}[m[1]]:['memory','next'].includes(h)?h:'shelf';
+  choose([]);$('toast').hidden=true;if($('dlg').open)$('dlg').close();
+  for(const x of['shelf','issue','read','pages','memory','next'])$('v-'+x).hidden=x!==v;
+  $('nav').hidden=v==='read'||v==='pages';$$('#nav a').forEach(a=>{const on=a.hash==='#'+(v==='issue'?'shelf':v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+  if(s)cur=s;
+  if(v==='read')return read(s,m[3]);
+  if(v==='pages')return pages(s,+m[3]||1);
+  scrollTo(0,0);({shelf,issue:()=>issue(s),memory,next})[v]();
+}
+addEventListener('hashchange',()=>{clearTimeout(sc);route()});
+route();
+
+/* ---- 发布成 Claude Artifact 时才有的：跟着账号同步、就着原文提问 ---- */
+(async()=>{
+  const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):null;
+  use('sample')?.then(a=>{if(a){ask=a;$('act').querySelector('[data-a=ask]').hidden=false;if(!$('v-next').hidden)next()}});
+  const[db,user]=await Promise.all([use('db'),use('user')]);if(!db||!user)return;
+  const id=await user.id();if(!id)return;const path='data/users/'+id;let first=true;
+  db.collection(path).onSnapshot(q=>{let ch=false;const seen=new Map();
+    for(const x of q.docs){const r=x.data();seen.set(r.id,r.t);if(!recs.has(r.id)||recs.get(r.id).t<r.t){recs.set(r.id,{...r});ch=true}}
+    if(ch){save();const f=document.activeElement?.tagName;if(!$('dlg').open&&f!=='TEXTAREA')$('v-issue').hidden?refresh():issue(cur);if(!$('v-next').hidden&&f!=='TEXTAREA')next()}
+    if(first&&!q.metadata?.fromCache){first=false;doc=i=>db.doc(path+'/'+i);state='ok';syncLine();for(const r of recs.values())if(!(seen.get(r.id)>=r.t))push(r)}},()=>{state='fail';syncLine()});
+})();
+}
+</script>
+</body>
+</html>

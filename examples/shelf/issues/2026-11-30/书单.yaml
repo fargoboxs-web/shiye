@@ -1,0 +1,4 @@
+books:
+  - {title: 朝花夕拾, author: 鲁迅, year: 1928, file: ../../texts/朝花夕拾.json, rights: public_domain}
+  - {title: 呐喊, author: 鲁迅, year: 1923, file: ../../texts/呐喊.json, rights: public_domain}
+  - {title: 背影, author: 朱自清, year: 1928, file: ../../texts/背影.json, rights: public_domain}

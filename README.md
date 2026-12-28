@@ -20,9 +20,13 @@
 - `adapters/`：连接器，往笔记和书两个文件夹里送东西。现在有 Get笔记、小红书公开收藏、书库。加一个新来源就是加一个目录，见 `adapters/README.md`。
 - `rules/`：编辑规矩（`editor/`）、版式（`typesetting/`）、验收（`quality/`），一个话题一个文件。
 - `run.py`、`zine/`、`templates/`：引擎。
-- `examples/`：一份读者画像样例、一份书单样例、一个封面的完整例子。
+- `examples/`：一份读者画像样例、一份书单样例、一个封面的完整例子、一个两期的样例书架。
 
 你的笔记、书和每一期的成品都在你自己的工作目录里，不在这个仓库里。
+
+## 在手机上看
+
+纸书之外，`run.py web` 把做过的每一期摆上一个网页书架：能翻纸书原页，能读适合手机的正文，点一句话就能划线、写想法，所有划线汇成记忆库。见 `rules/typesetting/web.md`。
 
 ## 手动跑
 
@@ -36,6 +40,7 @@ python3 <skill>/run.py prepare books.yaml
 python3 <skill>/run.py plan        # → 方案.md
 python3 <skill>/run.py render      # → PDF
 python3 <skill>/run.py check       # → 检查报告.md
+python3 <skill>/run.py web         # → web/，手机上的书架和记忆库
 ```
 
 ## 还没做的

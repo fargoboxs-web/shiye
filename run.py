@@ -15,6 +15,7 @@
   python3 <skill>/run.py render <期>             # 排成 PDF
   python3 <skill>/run.py covers <期>             # 把封面封底存成图
   python3 <skill>/run.py check <期>              # 质检 → 检查报告.md
+  python3 <skill>/run.py web                     # 把排好的每一期摆上网页版书架 → web/
 <期> 可以写日期（2026-11-12）或期目录的路径。
 """
 from __future__ import annotations
@@ -35,7 +36,7 @@ ROOT = Path(__file__).resolve().parent                    # skill 目录：引�
 HOME = Path(os.environ.get("SHIYE_HOME") or Path.cwd())   # 读者的工作目录：inbox/ books/ issues/ work/ reader.md .env
 sys.path.insert(0, str(ROOT))
 
-from zine import cover_spread, inbox, parse, render, select, translate  # noqa: E402
+from zine import cover_spread, inbox, parse, render, select, translate, web  # noqa: E402
 
 CONFIG = {"name": "拾页", "pad_to_4": True}   # 总页数补成 4 的倍数（骑马钉；差的页补成空白笔记页，放在封底前）
 BOOK_EXT = (".epub", ".pdf", ".txt", ".md", ".json", ".html")
@@ -463,6 +464,25 @@ def cmd_covers(args):
             print(f"✓ {p}")
 
 
+def cmd_web(args):
+    """所有排好 PDF 的期 → web/（书架、纸书原页、手机上读的正文、记忆库）。没有 PDF 的期跳过并说明。"""
+    out = Path(args.out) if args.out else HOME / "web"
+    shelf = []
+    for issue in sorted(d for d in (HOME / "issues").glob("*") if (d / "selection.json").exists()):
+        cover = load_cover(issue)
+        pdf = issue / f"{cover.get('title') or CONFIG['name']}-{issue.name}.pdf"
+        if not pdf.exists():
+            print(f"跳过 {issue.name}：还没有 {pdf.name}（先跑 run.py render {issue.name}）")
+            continue
+        sel = json.loads((issue / "selection.json").read_text(encoding="utf-8"))
+        sel.setdefault("issue", {}).setdefault("date", issue.name)
+        shelf.append(web.build_issue(sel, load_books(issue), cover, issue, pdf, out))
+        print(f"✓ {issue.name}《{shelf[-1]['name']}》{shelf[-1]['pages']} 页")
+    if not shelf:
+        sys.exit("还没有排好的期，先跑 run.py render")
+    print(f"✓ {web.write_shelf(shelf, out)}\n  本地看：python3 -m http.server -d {out}")
+
+
 def cmd_check(args) -> bool:
     """验收第一级：脚本硬检查（怎么读报告见 rules/quality/验收.md）。zine/check.py 只量不改。"""
     import subprocess
@@ -498,12 +518,13 @@ def main():
     p.add_argument("--force", action="store_true", help="允许覆盖已有的 封面.html / 封底.html")
     p = sub.add_parser("render"); p.add_argument("issue", nargs="?"); p.add_argument("--out")
     p = sub.add_parser("covers"); p.add_argument("issue", nargs="?"); p.add_argument("--name", default="方向1", help="这个小样叫什么"); p.add_argument("--pdf")
+    p = sub.add_parser("web"); p.add_argument("--out")
     p = sub.add_parser("check"); p.add_argument("issue", nargs="?"); p.add_argument("--out"); p.add_argument("--pdf")
     args = ap.parse_args()
     if args.cmd == "check":
         sys.exit(0 if cmd_check(args) else 1)
     {"init": cmd_init, "doctor": cmd_doctor, "pull": cmd_pull, "covers": cmd_covers, "prepare": cmd_prepare, "show": cmd_show,
-     "plan": cmd_plan, "translate": cmd_translate, "cover-spread": cmd_cover_spread, "render": cmd_render}[args.cmd](args)
+     "plan": cmd_plan, "translate": cmd_translate, "cover-spread": cmd_cover_spread, "render": cmd_render, "web": cmd_web}[args.cmd](args)
 
 
 if __name__ == "__main__":
