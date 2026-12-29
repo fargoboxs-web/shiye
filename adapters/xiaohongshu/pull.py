@@ -6,12 +6,13 @@
   python3 adapters/xiaohongshu/pull.py --ids ids.txt       # 只有笔记 ID 时
 
 1. TikHub 收藏列表（tikhub.py，一页约 6 条，每页约 $0.01，要充值余额）。
+   TikHub 不行、又填了 JUSTONE_API_TOKEN，就改问 Just One API（justone.py）。
    也可以 --favs favs.jsonl 复用上次拿到的列表，不再花钱。
 2. 每条 https://www.xiaohongshu.com/explore/<id> 交给 Get笔记 建链接笔记（不需要 xsec_token），
    轮询任务，取 note/detail 的 web_page.content：完整正文 + 视频逐字稿 + 全部配图。
    这一步会在 Get笔记 账号里新建带「小红书收藏」标签的链接笔记，默认留着不动。
    加 --delete-after：每条取完就把这次新建的那条移入回收站（按 note_id，而且只删这次提交之后才建的）；没删成的下次接着删。
-凭证只从环境变量读：TIKHUB_API_KEY、GETNOTE_API_KEY、GETNOTE_CLIENT_ID，不打印。
+凭证只从环境变量读：TIKHUB_API_KEY、JUSTONE_API_TOKEN（可选）、GETNOTE_API_KEY、GETNOTE_CLIENT_ID，不打印。
 输出：inbox/xiaohongshu-<日期>.jsonl（notes.jsonl 的格式），图片下载到 inbox/xiaohongshu/<id>/。
 """
 from __future__ import annotations
@@ -19,6 +20,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import sys
 import time
@@ -34,6 +36,7 @@ try:
 except ImportError:
     sys.exit("这个连接器要用 adapters/getnote/ 做转写，那个目录不在。")
 from tikhub import favorites  # noqa: E402
+import justone  # noqa: E402
 
 TAG = "小红书收藏"
 EMPTY = 3   # 列表是空的（多半没公开）时的退出码，做书台靠它教用户怎么打开
@@ -141,7 +144,6 @@ def main():
     ap.add_argument("--timeout", type=int, default=1200, help="单条等 Get笔记 处理的最长秒数")
     ap.add_argument("--delete-after", action="store_true", help="抓完把这次在 Get笔记 里建的笔记移入回收站（默认不删）")
     args = ap.parse_args()
-    import os
     args.profile = args.profile or os.environ.get("XHS_PROFILE")
     if not (args.profile or args.ids or args.favs):
         ap.error("给主页链接（或在 .env 里填 XHS_PROFILE），或者 --favs / --ids")
@@ -161,7 +163,16 @@ def main():
     elif args.favs:
         favs = [json.loads(line) for line in Path(args.favs).read_text().splitlines() if line.strip()]
     else:
-        favs = favorites(args.profile, args.max, known=done | {f["id"] for f in failed} if mark.exists() else frozenset())
+        known = done | {f["id"] for f in failed} if mark.exists() else frozenset()
+        try:
+            favs = favorites(args.profile, args.max, known=known)
+        except SystemExit as e:
+            if not os.environ.get("JUSTONE_API_TOKEN"):
+                raise
+            print(f"  {e}；改问 Just One API", file=sys.stderr)
+            favs = favorites(args.profile, args.max, known=known, page=justone.page)
+            if not favs:        # 它的空列表也可能是没取到，不能当成“没公开”去怪用户
+                sys.exit("Just One API 回了空列表：可能没公开，也可能没取到")
         if not favs:
             print("列表是空的：收藏可能没设成公开", file=sys.stderr)
             sys.exit(EMPTY)

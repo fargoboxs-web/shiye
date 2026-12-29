@@ -61,4 +61,4 @@ key 写进 `~/.config/shiye/env`，一行一个：`TIKHUB_API_KEY`、`GETNOTE_AP
 
 ## TikHub 取不到收藏时
 
-`get_user_faved_notes` 是 TikHub 唯一能取收藏的接口，2026-12-28 起一直回 400。修好以前可以手工给列表：把 `{"id": "<24 位笔记 ID>", "type": "video" 或 "post", "display_title": "…", "fav_rank": 1}` 一行一条写进这个人的 `inbox/.favs.jsonl`，在 app 里点「接着做」。转文字、删笔记、存数据库都照常，用完这个文件就删掉。
+`get_user_faved_notes` 是 TikHub 唯一能取收藏的接口，2026-12-28 起一直回 400。修好以前有两个办法：填 `JUSTONE_API_TOKEN`（备用接口，没用真 token 试过）；或者手工给列表：把 `{"id": "<24 位笔记 ID>", "type": "video" 或 "post", "display_title": "…", "fav_rank": 1}` 一行一条写进这个人的 `inbox/.favs.jsonl`，在 app 里点「接着做」。转文字、删笔记、存数据库都照常，用完这个文件就删掉。

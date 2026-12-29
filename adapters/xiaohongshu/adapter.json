@@ -15,6 +15,12 @@
       "how": "https://tikhub.io 注册后充值再生成，注册送的额度不能用于这个接口"
     },
     {
+      "env": "JUSTONE_API_TOKEN",
+      "prompt": "Just One API 的 token（TikHub 取不到收藏时才用）",
+      "how": "可以不填。https://dashboard.justoneapi.com/en/register 注册后拿，每次请求都扣费",
+      "optional": true
+    },
+    {
       "env": "GETNOTE_API_KEY",
       "prompt": "Get笔记 的 API Key（用它把帖子和视频转成文字）",
       "how": "在 https://www.biji.com/openapi 建一个应用后生成"

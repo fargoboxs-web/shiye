@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TikHub 拿小红书公开收藏列表（替代 Apify 那一步）。
+"""TikHub 拿小红书公开收藏列表。
 
   python3 adapters/xiaohongshu/tikhub.py <主页链接或用户ID> [--max 0] [--out favs.jsonl]
 
@@ -48,9 +48,10 @@ def page(user: dict, cursor: str) -> dict:
     sys.exit("TikHub 连续失败，停在这里")
 
 
-def favorites(profile: str, limit: int = 0, cursor: str = "", rank: int = 0, known: set[str] = frozenset()) -> list[dict]:
+def favorites(profile: str, limit: int = 0, cursor: str = "", rank: int = 0, known: set[str] = frozenset(), page=page) -> list[dict]:
     """返回 [{id, type: video|post, display_title, xsec_token, author, published, fav_rank}]，按收藏顺序。
-    known 是以前取过的 ID：翻到一整页都取过就停，下一期只为新收藏的付钱。"""
+    known 是以前取过的 ID：翻到一整页都取过就停，下一期只为新收藏的付钱。
+    page 是取一页的函数，默认问 TikHub；备用的 justone.page 形状一样。"""
     user, out, seen, n = who(profile), [], set(), 0
     if not user:
         sys.exit("认不出这个小红书主页（要主页链接、分享出来的文字，或 24 位 ID）")
@@ -79,7 +80,7 @@ def favorites(profile: str, limit: int = 0, cursor: str = "", rank: int = 0, kno
         if not d.get("has_more") or not nxt or nxt == cursor or (limit and len(out) >= limit):
             break
         cursor = nxt
-    print(f"  TikHub 共请求 {n} 次")
+    print(f"  收藏列表共请求 {n} 次")
     return out[:limit] if limit else out
 
 
