@@ -1441,4 +1441,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import fence
+    fence.from_env(Path(__file__).resolve().parents[1])
     main()

@@ -15,6 +15,9 @@
   python3 <skill>/run.py render <期>             # 排成 PDF
   python3 <skill>/run.py covers <期>             # 把封面封底存成图
   python3 <skill>/run.py check <期>              # 质检 → 检查报告.md
+  python3 <skill>/run.py web                     # 把排好的每一期的每一页存成图 → web/
+  python3 <skill>/run.py fetch <链接> <文件名>     # 把书库给的下载链接存进 books/
+  python3 <skill>/run.py serve                   # 开做书台：手机上用的 app 和它的后端（server/README.md）
 <期> 可以写日期（2026-11-12）或期目录的路径。
 """
 from __future__ import annotations
@@ -35,7 +38,7 @@ ROOT = Path(__file__).resolve().parent                    # skill 目录：引�
 HOME = Path(os.environ.get("SHIYE_HOME") or Path.cwd())   # 读者的工作目录：inbox/ books/ issues/ work/ reader.md .env
 sys.path.insert(0, str(ROOT))
 
-from zine import cover_spread, inbox, parse, render, select, translate  # noqa: E402
+from zine import cover_spread, fence, inbox, parse, render, select, translate, web  # noqa: E402
 
 CONFIG = {"name": "拾页", "pad_to_4": True}   # 总页数补成 4 的倍数（骑马钉；差的页补成空白笔记页，放在封底前）
 BOOK_EXT = (".epub", ".pdf", ".txt", ".md", ".json", ".html")
@@ -96,7 +99,7 @@ def issue_dir(x: str | None, create: bool = False) -> Path:
 def adapters() -> dict[str, dict]:
     sys.path.append(str(ROOT / "adapters"))
     import env
-    env.load(HOME / ".env")
+    env.load()
     out = {}
     for p in sorted((ROOT / "adapters").glob("*/adapter.json")):
         try:
@@ -182,8 +185,9 @@ def cmd_doctor(args):
 def cmd_pull(args):
     """按接上的笔记连接器拉取，再整理。一个都没接也行：只整理 inbox/ 里已有的文件。"""
     import subprocess
+    only = args.only.split(",") if args.only else None
     for name, m in adapters().items():
-        if m.get("kind") != "notes" or not m.get("pull") or adapter_missing(m):
+        if m.get("kind") != "notes" or not m.get("pull") or adapter_missing(m) or (only and name not in only):
             continue
         cmd = [sys.executable, str(ROOT / "adapters" / name / m["pull"][0]), *m["pull"][1:], "--inbox", str(HOME / "inbox")]
         print(f"→ {m.get('title', name)}" + (f"（{m['costs']}）" if m.get("costs") else ""))
@@ -268,6 +272,17 @@ def estimate_pages(chars: int, imgs: int, blocks: int) -> int:
     return math.ceil(chars * 0.00135 + imgs * 0.34 + blocks * 0.03) + 1      # +1 是篇首页
 
 
+def piece_size(p: dict, book: dict) -> tuple[int, bool, int]:
+    """一篇的（汉字数, 是不是外文, 估几页）；外文按词数折成汉字。"""
+    _, blocks, _, _ = translate.selected(p, book)
+    text = [b for b in blocks if b.get("type") != "img"]
+    chars = sum(len(b.get("text", "")) for b in text)
+    foreign = translate.cjk_ratio(" ".join(b.get("text", "") for b in text[:40])) < 0.3
+    if foreign:
+        chars = int(sum(len(b.get("text", "").split()) for b in text) * 1.7)
+    return chars, foreign, estimate_pages(chars, len(blocks) - len(text), len(text))
+
+
 def cmd_plan(args):
     """把 selection.json 写成给读者看的 方案.md：选了哪几篇、为什么、估多少页、缺哪些书。读者点头之后才往下做。"""
     issue = issue_dir(args.issue)
@@ -280,13 +295,8 @@ def cmd_plan(args):
     rows, total = [], 3                                          # 封面、目录、封底
     for n, p in enumerate(sel["pieces"], 1):
         book = books[p["book"]]
-        ch, blocks, a, z = translate.selected(p, book)
-        text = [b for b in blocks if b.get("type") != "img"]
-        chars = sum(len(b.get("text", "")) for b in text)
-        foreign = translate.cjk_ratio(" ".join(b.get("text", "") for b in text[:40])) < 0.3
-        if foreign:                                              # 外文：按词数折成汉字
-            chars = int(sum(len(b.get("text", "").split()) for b in text) * 1.7)
-        pages = estimate_pages(chars, len(blocks) - len(text), len(text))
+        ch = translate.selected(p, book)[0]
+        chars, foreign, pages = piece_size(p, book)
         total += pages
         why = (p.get("context") or "").strip() or "（还没写为什么选这一篇）"
         rows.append(f"### {n}. 《{book.get('display_title') or book.get('title')}》　{book.get('author') or ''}\n\n"
@@ -463,6 +473,65 @@ def cmd_covers(args):
             print(f"✓ {p}")
 
 
+def cmd_web(args):
+    """排好 PDF 的期 → web/issues/<日期>/（每一页的图、目录和正文）。没有 PDF 的期跳过并说明。"""
+    out = Path(args.out) if args.out else HOME / "web"
+    done = 0
+    for issue in [issue_dir(args.issue)] if args.issue else sorted(d for d in (HOME / "issues").glob("*") if (d / "selection.json").exists()):
+        cover = load_cover(issue)
+        pdf = issue / f"{cover.get('title') or CONFIG['name']}-{issue.name}.pdf"
+        if not pdf.exists():
+            print(f"跳过 {issue.name}：还没有 {pdf.name}（先跑 run.py render {issue.name}）")
+            continue
+        sel = json.loads((issue / "selection.json").read_text(encoding="utf-8"))
+        sel.setdefault("issue", {}).setdefault("date", issue.name)
+        head = web.build_issue(sel, load_books(issue), cover, issue, pdf, out)
+        done += 1
+        print(f"✓ {issue.name}《{head['name']}》{head['pages']} 页 → {out / 'issues' / issue.name}")
+    if not done:
+        sys.exit("还没有排好的期，先跑 run.py render")
+
+
+def cmd_fetch(args):
+    """书库的 get_book 给的是一小时有效的签名链接：下载、核对 sha256、存进 books/。不打印链接。
+    做书台里（SHIYE_LINKS）只下书库刚给过的链接：别的地址不许连，免得笔记被夹在网址里带出去。"""
+    import ipaddress
+    import socket
+    import urllib.parse
+    import urllib.request
+    u = urllib.parse.urlparse(args.url)
+    name = Path(args.name).name
+    if u.scheme != "https" or not u.hostname or Path(name).suffix.lower() not in BOOK_EXT:
+        sys.exit("要 https 链接，文件名以 " + "、".join(BOOK_EXT) + " 结尾")
+    if os.environ.get("SHIYE_LINKS"):
+        given = Path(os.environ["SHIYE_LINKS"])
+        if args.url not in (given.read_text(encoding="utf-8").split("\n") if given.exists() else []):
+            sys.exit("这不是书库刚给的链接，不下载。先调 get_book，链接一个字不改地用")
+    if not all(ipaddress.ip_address(a[4][0]).is_global for a in socket.getaddrinfo(u.hostname, 443)):
+        sys.exit("这个链接指向内网，不下载")
+    with urllib.request.urlopen(args.url, timeout=120) as r:
+        data = r.read(200 * 1024 * 1024 + 1)
+    if len(data) > 200 * 1024 * 1024:
+        sys.exit("文件超过 200MB，不要这一本")
+    if args.sha256 and hashlib.sha256(data).hexdigest() != args.sha256.lower():
+        sys.exit("sha256 对不上，重新调一次 get_book 再下")
+    (HOME / "books").mkdir(parents=True, exist_ok=True)
+    (HOME / "books" / name).write_bytes(data)
+    print(f"✓ books/{name}（{len(data) // 1024} KB）")
+
+
+def cmd_serve(args):
+    """做书台：app 和后端。凭证放在工作目录外面（SHIYE_ENV），做书的 agent 读不到。"""
+    if HOME.resolve().is_relative_to(ROOT):
+        sys.exit("工作目录不能在仓库里：agent 读得到整个仓库，会看见别人的东西")
+    os.environ.setdefault("SHIYE_ENV", str(Path.home() / ".config" / "shiye" / "env"))
+    Path(os.environ["SHIYE_ENV"]).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    import uvicorn
+    from server.app import create
+    print(f"做书台 http://{args.host}:{args.port}　工作目录 {HOME}\n请人来用，发这个链接：<你的网址>/?i=<{os.environ['SHIYE_ENV']} 里的 SHIYE_INVITE>")
+    uvicorn.run(create(HOME), host=args.host, port=args.port, access_log=False, proxy_headers=True)
+
+
 def cmd_check(args) -> bool:
     """验收第一级：脚本硬检查（怎么读报告见 rules/quality/验收.md）。zine/check.py 只量不改。"""
     import subprocess
@@ -477,8 +546,11 @@ def cmd_check(args) -> bool:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("init", "doctor", "pull"):
+    for name in ("init", "doctor"):
         sub.add_parser(name)
+    p = sub.add_parser("pull"); p.add_argument("--only", help="只拉这几个连接器，逗号分隔")
+    p = sub.add_parser("fetch"); p.add_argument("url"); p.add_argument("name"); p.add_argument("--sha256")
+    p = sub.add_parser("serve"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=8787)
     p = sub.add_parser("prepare"); p.add_argument("booklist"); p.add_argument("--issue")
     p = sub.add_parser("show"); p.add_argument("issue"); p.add_argument("book"); p.add_argument("chapter")
     for name in ("plan", "translate"):
@@ -498,12 +570,14 @@ def main():
     p.add_argument("--force", action="store_true", help="允许覆盖已有的 封面.html / 封底.html")
     p = sub.add_parser("render"); p.add_argument("issue", nargs="?"); p.add_argument("--out")
     p = sub.add_parser("covers"); p.add_argument("issue", nargs="?"); p.add_argument("--name", default="方向1", help="这个小样叫什么"); p.add_argument("--pdf")
+    p = sub.add_parser("web"); p.add_argument("--issue"); p.add_argument("--out")
     p = sub.add_parser("check"); p.add_argument("issue", nargs="?"); p.add_argument("--out"); p.add_argument("--pdf")
     args = ap.parse_args()
+    fence.from_env(ROOT)
     if args.cmd == "check":
         sys.exit(0 if cmd_check(args) else 1)
     {"init": cmd_init, "doctor": cmd_doctor, "pull": cmd_pull, "covers": cmd_covers, "prepare": cmd_prepare, "show": cmd_show,
-     "plan": cmd_plan, "translate": cmd_translate, "cover-spread": cmd_cover_spread, "render": cmd_render}[args.cmd](args)
+     "plan": cmd_plan, "translate": cmd_translate, "cover-spread": cmd_cover_spread, "render": cmd_render, "web": cmd_web, "fetch": cmd_fetch, "serve": cmd_serve}[args.cmd](args)
 
 
 if __name__ == "__main__":

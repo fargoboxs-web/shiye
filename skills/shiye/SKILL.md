@@ -41,7 +41,8 @@ description: 拾页：把一个人的笔记和收藏做成一本可打印的 A5 
 1. `python3 <skill>/run.py check` → `检查报告.md`。先读 `rules/quality/验收.md`：它把「不通过」分成你能改的、自动修过剩下的、引擎的已知局限三类。只对第一类改中间产物（`selection.json`、译文、封面文件）重排，最多三轮。不手改 PDF 和 HTML，不改 `<skill>/zine/` 和 `<skill>/templates/`。
 2. 把 PDF 转成图翻一遍（同一个文件的「你看的」一节）：导语几篇并排读，像一个模子出来的就重写。
 3. 交给用户：一份 PDF，加几句话说清楚这一期是什么、哪些检查没过、为什么。要送印时读 `rules/typesetting/printing.md` 告诉他注意事项。
-4. 用户对成品的意见记进 `reader.md`，下一期先读。
+4. `python3 <skill>/run.py web --issue <日期>`：把每一页存成图，用户在做书台（`server/`）里翻。没有开做书台就不用跑。
+5. 用户对成品的意见记进 `reader.md`，下一期先读。
 
 ## 原则
 

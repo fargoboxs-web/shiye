@@ -1,0 +1,3 @@
+fastapi
+uvicorn
+weasyprint>=68          # 排版时不许联网，要用它的 URLFetcher

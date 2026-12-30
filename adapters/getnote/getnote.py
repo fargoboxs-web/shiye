@@ -58,12 +58,13 @@ def _request(method: str, path: str, params: dict | None = None, body: dict | No
     # 笔记 id 超过 JS 安全整数，但 Python 的 int 没这个问题；统一转成字符串即可
     payload = json.loads(raw, parse_int=lambda s: s)
     # Open API 可能包一层 {code, data} 或 {success, data}
-    if isinstance(payload, dict) and "data" in payload and ("code" in payload or "success" in payload):
-        if payload.get("success") is False or payload.get("code") not in (None, 0, "0", 200):
+    # 出错时不一定带 data，所以先看成没成，再拆包
+    if isinstance(payload, dict) and ("code" in payload or "success" in payload):
+        if payload.get("success") is False or payload.get("code") not in (None, 0, "0", 200, "200"):
             err = payload.get("error") or {}
             raise GetNoteError(f"{path}: {err.get('reason') or payload.get('reason') or '-'} "
                                f"{err.get('message') or payload.get('message') or ''} (request_id {payload.get('request_id')})")
-        return payload["data"]
+        return payload.get("data") if "data" in payload else payload
     return payload
 
 

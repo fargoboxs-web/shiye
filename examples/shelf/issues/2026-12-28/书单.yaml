@@ -1,0 +1,6 @@
+books:
+  - {title: 背影, author: 朱自清, year: 1928, file: ../../texts/背影.json, rights: public_domain}
+  - {title: 野草, author: 鲁迅, year: 1927, file: ../../texts/野草.json, rights: public_domain}
+  - {title: 踪迹, author: 朱自清, year: 1924, file: ../../texts/踪迹.json, rights: public_domain}
+  - {title: 达夫游记, author: 郁达夫, year: 1936, file: ../../texts/达夫游记.json, rights: public_domain}
+  - {title: 巴黎的鳞爪, author: 徐志摩, year: 1927, file: ../../texts/巴黎的鳞爪.json, rights: public_domain}
