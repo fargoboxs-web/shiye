@@ -420,7 +420,7 @@ class Desk:
 
     def pull(self) -> None:
         given = self.home / "inbox" / ".favs.jsonl"         # 后台手工放的收藏列表，TikHub 取不到时用
-        r = self.tool(str(ROOT / "adapters" / "xiaohongshu" / "pull.py"), *(["--favs", str(given)] if given.exists() else []), "--max", "50", "--inbox", str(self.home / "inbox"), "--delete-after")
+        r = self.tool(str(ROOT / "adapters" / "xiaohongshu" / "pull.py"), *(["--favs", str(given)] if given.exists() else ["--max", "50"]), "--inbox", str(self.home / "inbox"), "--delete-after")
         self.keep()                                         # 半路断了，已经转好的也先收进来
         if r.returncode == 3:
             raise Oops(PRIVATE)
