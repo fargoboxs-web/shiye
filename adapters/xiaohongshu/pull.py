@@ -119,6 +119,13 @@ class Owed:
             return
         self.drop(task)
 
+    def finish(self, task: str, r: dict) -> None:
+        """任务有结果了。失败的也会在 Get笔记 里留一条空白的「未命名笔记」，一样要删。"""
+        if r.get("note_id"):
+            self.delete(task, r["note_id"])
+        else:
+            self.drop(task)
+
     def settle(self) -> None:
         for task in list(self.d) if self.on else []:
             try:
@@ -126,10 +133,8 @@ class Owed:
             except getnote.GetNoteError as e:
                 print(f"  查不到上次的任务：{e}", file=sys.stderr)
                 continue
-            if r.get("status") == "success":
-                self.delete(task, r["note_id"])
-            elif r.get("status") == "failed":
-                self.drop(task)
+            if r.get("status") in ("success", "failed"):
+                self.finish(task, r)
 
 
 def main():
@@ -211,10 +216,10 @@ def main():
                 else:
                     give_up(fav)
                     print(f"  没转出文字 {nid}", file=sys.stderr)
-                owed.delete(task, r["note_id"])
+                owed.finish(task, r)
             elif r.get("status") == "failed":
                 flying.pop(nid)
-                owed.drop(task)
+                owed.finish(task, r)
                 give_up(fav)
                 print(f"  Get笔记 处理失败 {nid}：{r.get('error_msg')}", file=sys.stderr)
             elif time.time() - t1 > args.timeout:
